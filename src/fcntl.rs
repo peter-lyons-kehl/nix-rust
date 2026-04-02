@@ -863,48 +863,48 @@ pub fn fcntl<Fd: std::os::fd::AsFd>(fd: Fd, arg: FcntlArg) -> Result<c_int> {
     use std::os::fd::AsRawFd;
 
     let fd = fd.as_fd().as_raw_fd();
-    let res = unsafe {
+    let res =
         match arg {
-            F_DUPFD(rawfd) => libc::fcntl(fd, libc::F_DUPFD, rawfd),
+            F_DUPFD(rawfd) => unsafe{ libc::fcntl(fd, libc::F_DUPFD, rawfd) },
             F_DUPFD_CLOEXEC(rawfd) => {
-                libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, rawfd)
+                unsafe{ libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, rawfd) }
             }
-            F_GETFD => libc::fcntl(fd, libc::F_GETFD),
-            F_SETFD(flag) => libc::fcntl(fd, libc::F_SETFD, flag.bits()),
-            F_GETFL => libc::fcntl(fd, libc::F_GETFL),
-            F_SETFL(flag) => libc::fcntl(fd, libc::F_SETFL, flag.bits()),
+            F_GETFD => unsafe{ libc::fcntl(fd, libc::F_GETFD) },
+            F_SETFD(flag) => unsafe{ libc::fcntl(fd, libc::F_SETFD, flag.bits()) },
+            F_GETFL => unsafe{ libc::fcntl(fd, libc::F_GETFL) },
+            F_SETFL(flag) => unsafe{ libc::fcntl(fd, libc::F_SETFL, flag.bits()) },
             #[cfg(not(target_os = "redox"))]
-            F_SETLK(flock) => libc::fcntl(fd, libc::F_SETLK, flock),
+            F_SETLK(flock) => unsafe{ libc::fcntl(fd, libc::F_SETLK, flock) },
             #[cfg(not(target_os = "redox"))]
-            F_SETLKW(flock) => libc::fcntl(fd, libc::F_SETLKW, flock),
+            F_SETLKW(flock) => unsafe{ libc::fcntl(fd, libc::F_SETLKW, flock) },
             #[cfg(not(target_os = "redox"))]
-            F_GETLK(flock) => libc::fcntl(fd, libc::F_GETLK, flock),
+            F_GETLK(flock) => unsafe{ libc::fcntl(fd, libc::F_GETLK, flock) },
             #[cfg(linux_android)]
-            F_OFD_SETLK(flock) => libc::fcntl(fd, libc::F_OFD_SETLK, flock),
+            F_OFD_SETLK(flock) => unsafe{ libc::fcntl(fd, libc::F_OFD_SETLK, flock) },
             #[cfg(linux_android)]
-            F_OFD_SETLKW(flock) => libc::fcntl(fd, libc::F_OFD_SETLKW, flock),
+            F_OFD_SETLKW(flock) => unsafe{ libc::fcntl(fd, libc::F_OFD_SETLKW, flock) },
             #[cfg(linux_android)]
-            F_OFD_GETLK(flock) => libc::fcntl(fd, libc::F_OFD_GETLK, flock),
+            F_OFD_GETLK(flock) => unsafe{ libc::fcntl(fd, libc::F_OFD_GETLK, flock) },
             #[cfg(any(
                 linux_android,
                 target_os = "freebsd"
             ))]
             F_ADD_SEALS(flag) => {
-                libc::fcntl(fd, libc::F_ADD_SEALS, flag.bits())
+                unsafe{ libc::fcntl(fd, libc::F_ADD_SEALS, flag.bits()) }
             }
             #[cfg(any(
                 linux_android,
                 target_os = "freebsd"
             ))]
-            F_GET_SEALS => libc::fcntl(fd, libc::F_GET_SEALS),
+            F_GET_SEALS => unsafe{ libc::fcntl(fd, libc::F_GET_SEALS) },
             #[cfg(apple_targets)]
-            F_FULLFSYNC => libc::fcntl(fd, libc::F_FULLFSYNC),
+            F_FULLFSYNC => unsafe{ libc::fcntl(fd, libc::F_FULLFSYNC) },
             #[cfg(apple_targets)]
-            F_BARRIERFSYNC => libc::fcntl(fd, libc::F_BARRIERFSYNC),
+            F_BARRIERFSYNC => unsafe{ libc::fcntl(fd, libc::F_BARRIERFSYNC) },
             #[cfg(linux_android)]
-            F_GETPIPE_SZ => libc::fcntl(fd, libc::F_GETPIPE_SZ),
+            F_GETPIPE_SZ => unsafe{ libc::fcntl(fd, libc::F_GETPIPE_SZ) },
             #[cfg(linux_android)]
-            F_SETPIPE_SZ(size) => libc::fcntl(fd, libc::F_SETPIPE_SZ, size),
+            F_SETPIPE_SZ(size) => unsafe{ libc::fcntl(fd, libc::F_SETPIPE_SZ, size) },
             #[cfg(any(
                 target_os = "dragonfly",
                 target_os = "netbsd",
@@ -912,7 +912,7 @@ pub fn fcntl<Fd: std::os::fd::AsFd>(fd: Fd, arg: FcntlArg) -> Result<c_int> {
             ))]
             F_GETPATH(path) => {
                 let mut buffer = vec![0; libc::PATH_MAX as usize];
-                let res = libc::fcntl(fd, libc::F_GETPATH, buffer.as_mut_ptr());
+                let res = unsafe{ libc::fcntl(fd, libc::F_GETPATH, buffer.as_mut_ptr()) };
                 let ok_res = Errno::result(res)?;
                 let optr = CStr::from_bytes_until_nul(&buffer).unwrap();
                 *path = PathBuf::from(OsString::from(optr.to_str().unwrap()));
@@ -920,12 +920,12 @@ pub fn fcntl<Fd: std::os::fd::AsFd>(fd: Fd, arg: FcntlArg) -> Result<c_int> {
             },
             #[cfg(all(target_os = "freebsd", target_arch = "x86_64"))]
             F_KINFO(path) => {
-                let mut info: libc::kinfo_file = std::mem::zeroed();
+                let mut info: libc::kinfo_file = unsafe{ std::mem::zeroed() };
                 info.kf_structsize = std::mem::size_of::<libc::kinfo_file>() as i32;
-                let res = libc::fcntl(fd, libc::F_KINFO, &mut info);
+                let res = unsafe{ libc::fcntl(fd, libc::F_KINFO, &mut info) };
                 let ok_res = Errno::result(res)?;
                 let p = info.kf_path;
-                let u8_slice = slice::from_raw_parts(p.as_ptr().cast(), p.len());
+                let u8_slice = unsafe{ slice::from_raw_parts(p.as_ptr().cast(), p.len()) };
                 let optr = CStr::from_bytes_until_nul(u8_slice).unwrap();
                 *path = PathBuf::from(OsString::from(optr.to_str().unwrap()));
                 return Ok(ok_res)
@@ -933,7 +933,7 @@ pub fn fcntl<Fd: std::os::fd::AsFd>(fd: Fd, arg: FcntlArg) -> Result<c_int> {
             #[cfg(apple_targets)]
             F_GETPATH_NOFIRMLINK(path) => {
                 let mut buffer = vec![0; libc::PATH_MAX as usize];
-                let res = libc::fcntl(fd, libc::F_GETPATH_NOFIRMLINK, buffer.as_mut_ptr());
+                let res = unsafe{ libc::fcntl(fd, libc::F_GETPATH_NOFIRMLINK, buffer.as_mut_ptr()) };
                 let ok_res = Errno::result(res)?;
                 let optr = CStr::from_bytes_until_nul(&buffer).unwrap();
                 *path = PathBuf::from(OsString::from(optr.to_str().unwrap()));
@@ -941,39 +941,38 @@ pub fn fcntl<Fd: std::os::fd::AsFd>(fd: Fd, arg: FcntlArg) -> Result<c_int> {
             },
             #[cfg(apple_targets)]
             F_RDADVISE(rad) => {
-                libc::fcntl(fd, libc::F_RDADVISE, &rad)
+                unsafe{ libc::fcntl(fd, libc::F_RDADVISE, &rad) }
             },
             #[cfg(apple_targets)]
             F_LOG2PHYS(offset) => {
-                let mut info: libc::log2phys = std::mem::zeroed();
-                let res = libc::fcntl(fd, libc::F_LOG2PHYS, &mut info);
+                let mut info: libc::log2phys = unsafe{ std::mem::zeroed() };
+                let res = unsafe{ libc::fcntl(fd, libc::F_LOG2PHYS, &mut info) };
                 let ok_res = Errno::result(res)?;
                 *offset = info.l2p_devoffset;
                 return Ok(ok_res)
             }
             #[cfg(apple_targets)]
             F_LOG2PHYS_EXT(info) => {
-                libc::fcntl(fd, libc::F_LOG2PHYS_EXT, info)
+                unsafe{ libc::fcntl(fd, libc::F_LOG2PHYS_EXT, info) }
             }
             #[cfg(apple_targets)]
             F_RDAHEAD(on) => {
                 let val = if on { 1 } else { 0 };
-                libc::fcntl(fd, libc::F_RDAHEAD, val)
+                unsafe{ libc::fcntl(fd, libc::F_RDAHEAD, val) }
             },
             #[cfg(apple_targets)]
             F_PREALLOCATE(st) => {
-                libc::fcntl(fd, libc::F_PREALLOCATE, st)
+                unsafe{ libc::fcntl(fd, libc::F_PREALLOCATE, st) }
             },
             #[cfg(apple_targets)]
             F_TRANSFEREXTENTS(rawfd) => {
-                libc::fcntl(fd, libc::F_TRANSFEREXTENTS, rawfd)
+                unsafe{ libc::fcntl(fd, libc::F_TRANSFEREXTENTS, rawfd) }
             },
             #[cfg(target_os = "freebsd")]
             F_READAHEAD(val) => {
-                libc::fcntl(fd, libc::F_READAHEAD, val)
+                unsafe{ libc::fcntl(fd, libc::F_READAHEAD, val) }
             },
-        }
-    };
+        };
 
     Errno::result(res)
 }
@@ -1004,21 +1003,20 @@ pub enum FlockArg {
 pub fn flock(fd: RawFd, arg: FlockArg) -> Result<()> {
     use self::FlockArg::*;
 
-    let res = unsafe {
+    let res =
         match arg {
-            LockShared => libc::flock(fd, libc::LOCK_SH),
-            LockExclusive => libc::flock(fd, libc::LOCK_EX),
-            Unlock => libc::flock(fd, libc::LOCK_UN),
+            LockShared => unsafe{ libc::flock(fd, libc::LOCK_SH) },
+            LockExclusive => unsafe{ libc::flock(fd, libc::LOCK_EX) },
+            Unlock => unsafe{ libc::flock(fd, libc::LOCK_UN) },
             LockSharedNonblock => {
-                libc::flock(fd, libc::LOCK_SH | libc::LOCK_NB)
+                unsafe{ libc::flock(fd, libc::LOCK_SH | libc::LOCK_NB) }
             }
             LockExclusiveNonblock => {
-                libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB)
+                unsafe{ libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) }
             }
             #[allow(deprecated)]
-            UnlockNonblock => libc::flock(fd, libc::LOCK_UN | libc::LOCK_NB),
-        }
-    };
+            UnlockNonblock => unsafe{ libc::flock(fd, libc::LOCK_UN | libc::LOCK_NB) },
+        };
 
     Errno::result(res).map(drop)
 }
