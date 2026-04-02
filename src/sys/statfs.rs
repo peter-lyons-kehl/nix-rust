@@ -665,13 +665,11 @@ impl Debug for Statfs {
 ///
 /// `path` - Path to any file within the file system to describe
 pub fn statfs<P: ?Sized + NixPath>(path: &P) -> Result<Statfs> {
-    unsafe {
-        let mut stat = mem::MaybeUninit::<type_of_statfs>::uninit();
-        let res = path.with_nix_path(|path| {
-            LIBC_STATFS(path.as_ptr(), stat.as_mut_ptr())
-        })?;
-        Errno::result(res).map(|_| Statfs(stat.assume_init()))
-    }
+    let mut stat = mem::MaybeUninit::<type_of_statfs>::uninit();
+    let res = path.with_nix_path(|path| {
+        unsafe { LIBC_STATFS(path.as_ptr(), stat.as_mut_ptr()) }
+    })?;
+    Errno::result(res).map(|_| Statfs(unsafe { stat.assume_init() } ) )
 }
 
 /// Describes a mounted file system.
@@ -683,9 +681,7 @@ pub fn statfs<P: ?Sized + NixPath>(path: &P) -> Result<Statfs> {
 ///
 /// `fd` - File descriptor of any open file within the file system to describe
 pub fn fstatfs<Fd: AsFd>(fd: Fd) -> Result<Statfs> {
-    unsafe {
-        let mut stat = mem::MaybeUninit::<type_of_statfs>::uninit();
-        Errno::result(LIBC_FSTATFS(fd.as_fd().as_raw_fd(), stat.as_mut_ptr()))
-            .map(|_| Statfs(stat.assume_init()))
-    }
+    let mut stat = mem::MaybeUninit::<type_of_statfs>::uninit();
+    Errno::result(unsafe{ LIBC_FSTATFS(fd.as_fd().as_raw_fd(), stat.as_mut_ptr()) })
+        .map(|_| Statfs(unsafe{ stat.assume_init() }))
 }

@@ -149,8 +149,9 @@ impl PosixSpawnAttr {
         };
         Errno::result(res)?;
 
+        let sigset = unsafe { sigset.assume_init() };
         let sigdefault =
-            unsafe { SigSet::from_sigset_t_unchecked(sigset.assume_init()) };
+            unsafe { SigSet::from_sigset_t_unchecked(sigset) };
         Ok(sigdefault)
     }
 
@@ -183,8 +184,9 @@ impl PosixSpawnAttr {
         };
         Errno::result(res)?;
 
+        let sigset = unsafe { sigset.assume_init() };
         let sigdefault =
-            unsafe { SigSet::from_sigset_t_unchecked(sigset.assume_init()) };
+            unsafe { SigSet::from_sigset_t_unchecked(sigset) };
         Ok(sigdefault)
     }
     }
@@ -243,11 +245,12 @@ impl PosixSpawnFileActions {
             libc::posix_spawn_file_actions_init(actions.as_mut_ptr())
         };
         Errno::result(res)?;
-        Ok(unsafe {
+        let fa = unsafe { actions.assume_init() };
+        Ok(
             PosixSpawnFileActions {
-                fa: actions.assume_init(),
+                fa
             }
-        })
+        )
     }
 
     /// Reinitialize the spawn file actions object.
@@ -375,19 +378,19 @@ where
 {
     let mut pid = 0;
 
-    let ret = unsafe {
-        let args_p = to_exec_array(args);
-        let env_p = to_exec_array(envp);
+    let ret = {
+        let args_p = unsafe { to_exec_array(args) };
+        let env_p = unsafe { to_exec_array(envp) };
 
         path.with_nix_path(|c_str| {
-            libc::posix_spawn(
+            unsafe { libc::posix_spawn(
                 &mut pid as *mut libc::pid_t,
                 c_str.as_ptr(),
                 &file_actions.fa as *const libc::posix_spawn_file_actions_t,
                 &attr.attr as *const libc::posix_spawnattr_t,
                 args_p.as_ptr(),
                 env_p.as_ptr(),
-            )
+            )}
         })?
     };
 
@@ -409,18 +412,18 @@ pub fn posix_spawnp<SA: AsRef<CStr>, SE: AsRef<CStr>>(
 ) -> Result<Pid> {
     let mut pid = 0;
 
-    let ret = unsafe {
-        let args_p = to_exec_array(args);
-        let env_p = to_exec_array(envp);
+    let ret = {
+        let args_p = unsafe { to_exec_array(args) };
+        let env_p = unsafe { to_exec_array(envp) };
 
-        libc::posix_spawnp(
+        unsafe { libc::posix_spawnp(
             &mut pid as *mut libc::pid_t,
             path.as_ptr(),
             &file_actions.fa as *const libc::posix_spawn_file_actions_t,
             &attr.attr as *const libc::posix_spawnattr_t,
             args_p.as_ptr(),
             env_p.as_ptr(),
-        )
+        )}
     };
 
     if ret != 0 {

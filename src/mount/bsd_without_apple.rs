@@ -393,9 +393,7 @@ impl Drop for Nmount<'_> {
             if *is_owned {
                 // Free the owned string.  Safe because we recorded ownership,
                 // and Nmount does not implement Clone.
-                unsafe {
-                    drop(CString::from_raw(iov.iov_base as *mut c_char));
-                }
+                drop(unsafe{ CString::from_raw(iov.iov_base as *mut c_char) });
             }
         }
     }

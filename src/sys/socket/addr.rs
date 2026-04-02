@@ -348,10 +348,10 @@ impl UnixAddr {
     /// Create a new sockaddr_un representing a filesystem path.
     #[allow(clippy::unnecessary_cast)] // Not unnecessary on all platforms
     pub fn new<P: ?Sized + NixPath>(path: &P) -> Result<UnixAddr> {
-        path.with_nix_path(|cstr| unsafe {
+        path.with_nix_path(|cstr| {
             let mut ret = libc::sockaddr_un {
                 sun_family: AddressFamily::Unix as sa_family_t,
-                ..mem::zeroed()
+                ..unsafe{ mem::zeroed() }
             };
 
             let bytes = cstr.to_bytes();
@@ -369,13 +369,13 @@ impl UnixAddr {
             {
                 ret.sun_len = sun_len;
             }
-            ptr::copy_nonoverlapping(
+            unsafe{ ptr::copy_nonoverlapping(
                 bytes.as_ptr(),
                 ret.sun_path.as_mut_ptr().cast(),
                 bytes.len(),
-            );
+            );}
 
-            Ok(UnixAddr::from_raw_parts(ret, sun_len))
+            Ok(unsafe{ UnixAddr::from_raw_parts(ret, sun_len) })
         })?
     }
 
@@ -388,10 +388,9 @@ impl UnixAddr {
     #[cfg(linux_android)]
     #[allow(clippy::unnecessary_cast)] // Not unnecessary on all platforms
     pub fn new_abstract(path: &[u8]) -> Result<UnixAddr> {
-        unsafe {
             let mut ret = libc::sockaddr_un {
                 sun_family: AddressFamily::Unix as sa_family_t,
-                ..mem::zeroed()
+                ..unsafe{ mem::zeroed() }
             };
 
             if path.len() >= ret.sun_path.len() {
@@ -404,14 +403,13 @@ impl UnixAddr {
 
             // Abstract addresses are represented by sun_path[0] ==
             // b'\0', so copy starting one byte in.
-            ptr::copy_nonoverlapping(
+            unsafe{ ptr::copy_nonoverlapping(
                 path.as_ptr(),
                 ret.sun_path.as_mut_ptr().offset(1).cast(),
                 path.len(),
-            );
+            ); }
 
-            Ok(UnixAddr::from_raw_parts(ret, sun_len))
-        }
+            Ok(unsafe{ UnixAddr::from_raw_parts(ret, sun_len) })
     }
 
     /// Create a new `sockaddr_un` representing an "unnamed" unix socket address.
@@ -551,7 +549,7 @@ impl SockaddrLike for UnixAddr {
                 return None;
             }
         }
-        if unsafe { (*addr).sa_family as i32 != libc::AF_UNIX } {
+        if unsafe { (*addr).sa_family } as i32 != libc::AF_UNIX {
             return None;
         }
         let mut su: libc::sockaddr_un = unsafe { mem::zeroed() };
@@ -567,7 +565,7 @@ impl SockaddrLike for UnixAddr {
                     mem::size_of::<libc::sockaddr_un>() as libc::socklen_t
                 );
             } else {
-                let su_len = unsafe { len.unwrap_or((*addr).sa_len as libc::socklen_t) };
+                let su_len = len.unwrap_or( unsafe{ (*addr).sa_len } as libc::socklen_t);
             }
         }
         unsafe { ptr::copy(addr as *const u8, sup, su_len as usize) };
@@ -700,8 +698,8 @@ pub trait SockaddrLike: private::SockaddrLikePriv {
         // Safe since all implementors have a sa_family field at the same
         // address, and they're all repr(C)
         AddressFamily::from_i32(unsafe {
-            (*(self as *const Self as *const libc::sockaddr)).sa_family as i32
-        })
+            (*(self as *const Self as *const libc::sockaddr)).sa_family } as i32
+        )
     }
 
     cfg_if! {
@@ -863,7 +861,7 @@ impl SockaddrLike for SockaddrIn {
                 return None;
             }
         }
-        if unsafe { (*addr).sa_family as i32 != libc::AF_INET } {
+        if unsafe { (*addr).sa_family } as i32 != libc::AF_INET {
             return None;
         }
         Some(Self(unsafe { ptr::read_unaligned(addr as *const _) }))
@@ -1023,7 +1021,7 @@ impl SockaddrLike for SockaddrIn6 {
                 return None;
             }
         }
-        if unsafe { (*addr).sa_family as i32 != libc::AF_INET6 } {
+        if unsafe { (*addr).sa_family } as i32 != libc::AF_INET6 {
             return None;
         }
         Some(Self(unsafe { ptr::read_unaligned(addr as *const _) }))
@@ -1177,11 +1175,9 @@ impl SockaddrLike for SockaddrStorage {
                 if i32::from(ss.ss_family) == libc::AF_UNIX {
                     // Safe because we UnixAddr is strictly smaller than
                     // SockaddrStorage, and we just initialized the structure.
-                    unsafe {
-                        (*(&mut ss as *mut libc::sockaddr_storage
-                            as *mut UnixAddr))
+                        unsafe {&mut *(&mut ss as *mut libc::sockaddr_storage
+                            as *mut UnixAddr)}
                             .sun_len = len as u8;
-                    }
                 }
                 Some(Self { ss })
             }
@@ -1189,41 +1185,41 @@ impl SockaddrLike for SockaddrStorage {
             // If length is not available and addr is of a fixed-length type,
             // copy it.  If addr is of a variable length type and len is not
             // available, then there's nothing we can do.
-            match unsafe { (*addr).sa_family as i32 } {
+            match unsafe { (*addr).sa_family} as i32 {
                 #[cfg(linux_android)]
                 libc::AF_ALG => unsafe {
-                    AlgAddr::from_raw(addr, l).map(|alg| Self { alg })
-                },
+                    AlgAddr::from_raw(addr, l)}.map(|alg| Self { alg })
+                ,
                 #[cfg(feature = "net")]
                 libc::AF_INET => unsafe {
                     SockaddrIn::from_raw(addr, l).map(|sin| Self { sin })
                 },
                 #[cfg(feature = "net")]
                 libc::AF_INET6 => unsafe {
-                    SockaddrIn6::from_raw(addr, l).map(|sin6| Self { sin6 })
-                },
+                    SockaddrIn6::from_raw(addr, l)}.map(|sin6| Self { sin6 })
+                ,
                 #[cfg(any(bsd, solarish, target_os = "haiku"))]
                 #[cfg(feature = "net")]
                 libc::AF_LINK => unsafe {
-                    LinkAddr::from_raw(addr, l).map(|dl| Self { dl })
-                },
+                    LinkAddr::from_raw(addr, l)}.map(|dl| Self { dl })
+                ,
                 #[cfg(linux_android)]
                 libc::AF_NETLINK => unsafe {
-                    NetlinkAddr::from_raw(addr, l).map(|nl| Self { nl })
-                },
+                    NetlinkAddr::from_raw(addr, l)}.map(|nl| Self { nl })
+                ,
                 #[cfg(any(linux_android, target_os = "fuchsia"))]
                 #[cfg(feature = "net")]
                 libc::AF_PACKET => unsafe {
-                    LinkAddr::from_raw(addr, l).map(|dl| Self { dl })
-                },
+                    LinkAddr::from_raw(addr, l)}.map(|dl| Self { dl })
+                ,
                 #[cfg(all(feature = "ioctl", apple_targets))]
                 libc::AF_SYSTEM => unsafe {
-                    SysControlAddr::from_raw(addr, l).map(|sctl| Self { sctl })
-                },
+                    SysControlAddr::from_raw(addr, l)}.map(|sctl| Self { sctl })
+                ,
                 #[cfg(any(linux_android, apple_targets))]
                 libc::AF_VSOCK => unsafe {
-                    VsockAddr::from_raw(addr, l).map(|vsock| Self { vsock })
-                },
+                    VsockAddr::from_raw(addr, l)}.map(|vsock| Self { vsock })
+                ,
                 _ => None,
             }
         }
@@ -1294,12 +1290,11 @@ impl SockaddrStorage {
                      target_os = "cygwin",
                 ))]
             {
-                let p = unsafe{ &self.ss as *const libc::sockaddr_storage };
+                let p = unsafe{ &self.ss} as *const libc::sockaddr_storage;
                 // Safe because UnixAddr is strictly smaller than
                 // sockaddr_storage, and we're fully initialized
-                let len = unsafe {
-                    (*(p as *const UnixAddr )).sun_len as usize
-                };
+                let len =
+                    unsafe{ &(*(p as *const UnixAddr ))}.sun_len as usize;
             } else {
                 let len = self.len() as usize;
             }
@@ -1324,12 +1319,12 @@ impl SockaddrStorage {
                      target_os = "cygwin",
                 ))]
             {
-                let p = unsafe{ &self.ss as *const libc::sockaddr_storage };
+                let p = unsafe{ &self.ss } as *const libc::sockaddr_storage;
                 // Safe because UnixAddr is strictly smaller than
                 // sockaddr_storage, and we're fully initialized
-                let len = unsafe {
-                    (*(p as *const UnixAddr )).sun_len as usize
-                };
+                let len = 
+                    unsafe{ *(p as *const UnixAddr )}.sun_len as usize
+                ;
             } else {
                 let len = self.len() as usize;
             }
@@ -1397,53 +1392,47 @@ impl fmt::Debug for SockaddrStorage {
 
 impl fmt::Display for SockaddrStorage {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        unsafe {
-            match self.ss.ss_family as i32 {
+            match unsafe{ &self.ss }.ss_family as i32 {
                 #[cfg(linux_android)]
-                libc::AF_ALG => self.alg.fmt(f),
+                libc::AF_ALG => unsafe{ &self.alg }.fmt(f),
                 #[cfg(feature = "net")]
-                libc::AF_INET => self.sin.fmt(f),
+                libc::AF_INET => unsafe{ &self.sin }.fmt(f),
                 #[cfg(feature = "net")]
-                libc::AF_INET6 => self.sin6.fmt(f),
+                libc::AF_INET6 => unsafe{ &self.sin6 }.fmt(f),
                 #[cfg(any(bsd, solarish))]
                 #[cfg(feature = "net")]
-                libc::AF_LINK => self.dl.fmt(f),
+                libc::AF_LINK => unsafe{ &self.dl }.fmt(f),
                 #[cfg(linux_android)]
-                libc::AF_NETLINK => self.nl.fmt(f),
+                libc::AF_NETLINK => unsafe{ &self.nl }.fmt(f),
                 #[cfg(any(linux_android, target_os = "fuchsia"))]
                 #[cfg(feature = "net")]
-                libc::AF_PACKET => self.dl.fmt(f),
+                libc::AF_PACKET => unsafe{ &self.dl }.fmt(f),
                 #[cfg(apple_targets)]
                 #[cfg(feature = "ioctl")]
-                libc::AF_SYSTEM => self.sctl.fmt(f),
-                libc::AF_UNIX => self.su.fmt(f),
+                libc::AF_SYSTEM => unsafe{ &self.sctl }.fmt(f),
+                libc::AF_UNIX => unsafe{ & self.su }.fmt(f),
                 #[cfg(any(linux_android, apple_targets))]
-                libc::AF_VSOCK => self.vsock.fmt(f),
+                libc::AF_VSOCK => unsafe{ &self.vsock }.fmt(f),
                 _ => "<Address family unspecified>".fmt(f),
             }
-        }
     }
 }
 
 #[cfg(feature = "net")]
 impl From<net::SocketAddrV4> for SockaddrStorage {
     fn from(s: net::SocketAddrV4) -> Self {
-        unsafe {
-            let mut ss: Self = mem::zeroed();
-            ss.sin = SockaddrIn::from(s);
-            ss
-        }
+        let mut ss: Self = unsafe{ mem::zeroed() };
+        ss.sin = SockaddrIn::from(s);
+        ss
     }
 }
 
 #[cfg(feature = "net")]
 impl From<net::SocketAddrV6> for SockaddrStorage {
     fn from(s: net::SocketAddrV6) -> Self {
-        unsafe {
-            let mut ss: Self = mem::zeroed();
+            let mut ss: Self = unsafe{ mem::zeroed() };
             ss.sin6 = SockaddrIn6::from(s);
             ss
-        }
     }
 }
 
@@ -1459,61 +1448,57 @@ impl From<net::SocketAddr> for SockaddrStorage {
 
 impl Hash for SockaddrStorage {
     fn hash<H: Hasher>(&self, s: &mut H) {
-        unsafe {
-            match self.ss.ss_family as i32 {
+            match unsafe{self .ss.ss_family } as i32 {
                 #[cfg(linux_android)]
-                libc::AF_ALG => self.alg.hash(s),
+                libc::AF_ALG => unsafe { &self.alg }.hash(s),
                 #[cfg(feature = "net")]
-                libc::AF_INET => self.sin.hash(s),
+                libc::AF_INET => unsafe { &self.sin }.hash(s),
                 #[cfg(feature = "net")]
-                libc::AF_INET6 => self.sin6.hash(s),
+                libc::AF_INET6 => unsafe { &self.sin6 }.hash(s),
                 #[cfg(any(bsd, solarish))]
                 #[cfg(feature = "net")]
-                libc::AF_LINK => self.dl.hash(s),
+                libc::AF_LINK => unsafe { &self.dl }.hash(s),
                 #[cfg(linux_android)]
-                libc::AF_NETLINK => self.nl.hash(s),
+                libc::AF_NETLINK => unsafe { &self.nl }.hash(s),
                 #[cfg(any(linux_android, target_os = "fuchsia"))]
                 #[cfg(feature = "net")]
-                libc::AF_PACKET => self.dl.hash(s),
+                libc::AF_PACKET => unsafe { &self.dl }.hash(s),
                 #[cfg(apple_targets)]
                 #[cfg(feature = "ioctl")]
-                libc::AF_SYSTEM => self.sctl.hash(s),
-                libc::AF_UNIX => self.su.hash(s),
+                libc::AF_SYSTEM => unsafe { &self.sctl }.hash(s),
+                libc::AF_UNIX => unsafe { &self.su }.hash(s),
                 #[cfg(any(linux_android, apple_targets))]
-                libc::AF_VSOCK => self.vsock.hash(s),
-                _ => self.ss.hash(s),
+                libc::AF_VSOCK => unsafe { &self.vsock }.hash(s),
+                _ => unsafe { &self.ss }.hash(s),
             }
-        }
     }
 }
 
 impl PartialEq for SockaddrStorage {
     fn eq(&self, other: &Self) -> bool {
-        unsafe {
-            match (self.ss.ss_family as i32, other.ss.ss_family as i32) {
+            match (unsafe{ &self.ss }.ss_family as i32, unsafe{ &other.ss }.ss_family as i32) {
                 #[cfg(linux_android)]
-                (libc::AF_ALG, libc::AF_ALG) => self.alg == other.alg,
+                (libc::AF_ALG, libc::AF_ALG) => (unsafe{ self.alg } == unsafe{ other.alg }),
                 #[cfg(feature = "net")]
-                (libc::AF_INET, libc::AF_INET) => self.sin == other.sin,
+                (libc::AF_INET, libc::AF_INET) => (unsafe{ self.sin } == unsafe{ other.sin }),
                 #[cfg(feature = "net")]
-                (libc::AF_INET6, libc::AF_INET6) => self.sin6 == other.sin6,
+                (libc::AF_INET6, libc::AF_INET6) => (unsafe{ self.sin6 } == unsafe{ other.sin6 }),
                 #[cfg(any(bsd, solarish))]
                 #[cfg(feature = "net")]
-                (libc::AF_LINK, libc::AF_LINK) => self.dl == other.dl,
+                (libc::AF_LINK, libc::AF_LINK) => (unsafe{ self.dl } == unsafe{ other.dl }),
                 #[cfg(linux_android)]
-                (libc::AF_NETLINK, libc::AF_NETLINK) => self.nl == other.nl,
+                (libc::AF_NETLINK, libc::AF_NETLINK) => (unsafe{ self.nl } == unsafe{ other.nl }),
                 #[cfg(any(linux_android, target_os = "fuchsia"))]
                 #[cfg(feature = "net")]
-                (libc::AF_PACKET, libc::AF_PACKET) => self.dl == other.dl,
+                (libc::AF_PACKET, libc::AF_PACKET) => (unsafe{ self.dl } == unsafe{ other.dl }),
                 #[cfg(apple_targets)]
                 #[cfg(feature = "ioctl")]
-                (libc::AF_SYSTEM, libc::AF_SYSTEM) => self.sctl == other.sctl,
-                (libc::AF_UNIX, libc::AF_UNIX) => self.su == other.su,
+                (libc::AF_SYSTEM, libc::AF_SYSTEM) => (unsafe{ self.sctl } == unsafe{ other.sctl }),
+                (libc::AF_UNIX, libc::AF_UNIX) => (unsafe{ self.su } == unsafe{ other.su }),
                 #[cfg(any(linux_android, apple_targets))]
-                (libc::AF_VSOCK, libc::AF_VSOCK) => self.vsock == other.vsock,
+                (libc::AF_VSOCK, libc::AF_VSOCK) => (unsafe{ self.vsock } == unsafe{ other.vsock }),
                 _ => false,
             }
-        }
     }
 }
 
@@ -1586,7 +1571,7 @@ pub mod netlink {
                     return None;
                 }
             }
-            if unsafe { (*addr).sa_family as i32 != libc::AF_NETLINK } {
+            if unsafe { & *addr }.sa_family as i32 != libc::AF_NETLINK {
                 return None;
             }
             Some(Self(unsafe { ptr::read_unaligned(addr as *const _) }))
@@ -1634,7 +1619,7 @@ pub mod alg {
                     return None;
                 }
             }
-            if unsafe { (*addr).sa_family as i32 != libc::AF_ALG } {
+            if unsafe { &*addr }.sa_family as i32 != libc::AF_ALG {
                 return None;
             }
             Some(Self(unsafe { ptr::read_unaligned(addr as *const _) }))
@@ -1770,7 +1755,7 @@ pub mod sys_control {
                     return None;
                 }
             }
-            if unsafe { (*addr).sa_family as i32 != libc::AF_SYSTEM } {
+            if unsafe { &*addr }.sa_family as i32 != libc::AF_SYSTEM {
                 return None;
             }
             Some(Self(unsafe { ptr::read_unaligned(addr as *const _) } ))
@@ -1810,7 +1795,7 @@ pub mod sys_control {
             ctl_name[..name.len()].clone_from_slice(name.as_bytes());
             let mut info = ctl_ioc_info { ctl_id: 0, ctl_name };
 
-            unsafe { ctl_info(sockfd, &mut info)?; }
+            unsafe { ctl_info(sockfd, &mut info) }?;
 
             Ok(SysControlAddr::new(info.ctl_id, unit))
         }
@@ -1911,7 +1896,7 @@ mod datalink {
                     return None;
                 }
             }
-            if unsafe { (*addr).sa_family as i32 != libc::AF_PACKET } {
+            if unsafe { &*addr }.sa_family as i32 != libc::AF_PACKET {
                 return None;
             }
             Some(Self(unsafe { ptr::read_unaligned(addr as *const _) }))
@@ -2025,7 +2010,7 @@ mod datalink {
                     return None;
                 }
             }
-            if unsafe { (*addr).sa_family as i32 != libc::AF_LINK } {
+            if unsafe { &*addr }.sa_family as i32 != libc::AF_LINK {
                 return None;
             }
             Some(Self(unsafe { ptr::read_unaligned(addr as *const _) }))
@@ -2071,10 +2056,10 @@ pub mod vsock {
                     return None;
                 }
             }
-            if unsafe { (*addr).sa_family as i32 != libc::AF_VSOCK } {
+            if unsafe { &*addr }.sa_family as i32 != libc::AF_VSOCK {
                 return None;
             }
-            unsafe { Some(Self(ptr::read_unaligned(addr as *const _))) }
+            Some(Self(unsafe{ ptr::read_unaligned(addr as *const _) }))
         }
     }
 

@@ -31,12 +31,10 @@ impl<'fd> FdSet<'fd> {
     /// Create an empty `FdSet`
     pub fn new() -> FdSet<'fd> {
         let mut fdset = mem::MaybeUninit::uninit();
-        unsafe {
-            libc::FD_ZERO(fdset.as_mut_ptr());
-            Self {
-                set: fdset.assume_init(),
-                _fd: std::marker::PhantomData,
-            }
+        unsafe { libc::FD_ZERO(fdset.as_mut_ptr()); }
+        Self {
+            set: unsafe{fdset.assume_init()},
+            _fd: std::marker::PhantomData,
         }
     }
 

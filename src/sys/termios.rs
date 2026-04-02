@@ -723,7 +723,7 @@ cfg_if! {
         #[allow(clippy::unnecessary_cast)]
         pub fn cfgetispeed(termios: &Termios) -> u32 {
             let inner_termios = termios.get_libc_termios();
-            unsafe { libc::cfgetispeed(&*inner_termios) as u32 }
+            (unsafe { libc::cfgetispeed(&*inner_termios) }) as u32
         }
 
         /// Get output baud rate (see
@@ -734,7 +734,7 @@ cfg_if! {
         #[allow(clippy::unnecessary_cast)]
         pub fn cfgetospeed(termios: &Termios) -> u32 {
             let inner_termios = termios.get_libc_termios();
-            unsafe { libc::cfgetospeed(&*inner_termios) as u32 }
+            (unsafe { libc::cfgetospeed(&*inner_termios) }) as u32
         }
 
         /// Set input baud rate (see
@@ -870,7 +870,7 @@ pub fn tcgetattr<Fd: AsFd>(fd: Fd) -> Result<Termios> {
 
     Errno::result(res)?;
 
-    unsafe { Ok(termios.assume_init().into()) }
+    Ok(unsafe { termios.assume_init() }.into())
 }
 
 /// Set the configuration for a terminal (see

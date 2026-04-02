@@ -423,13 +423,11 @@ cfg_if! {
             /// Creates a new instance with the credentials of the current process
             pub fn new() -> Self {
                 // Safe because these FFI functions are inherently safe
-                unsafe {
                     UnixCredentials(libc::ucred {
-                        pid: libc::getpid(),
-                        uid: libc::getuid(),
-                        gid: libc::getgid()
+                        pid: unsafe{ libc::getpid() },
+                        uid: unsafe{ libc::getuid() },
+                        gid: unsafe{ libc::getgid() }
                     })
-                }
             }
 
             /// Returns the process identifier
@@ -680,7 +678,7 @@ macro_rules! cmsg_space {
 #[doc(hidden)]
 pub const fn cmsg_space<T>() -> usize {
     // SAFETY: CMSG_SPACE is always safe
-    unsafe { libc::CMSG_SPACE(mem::size_of::<T>() as libc::c_uint) as usize }
+    (unsafe { libc::CMSG_SPACE(mem::size_of::<T>() as libc::c_uint) }) as usize
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -730,13 +728,11 @@ impl Iterator for CmsgIterator<'_> {
             Some(hdr) => {
                 // Get the data.
                 // Safe if cmsghdr points to valid data returned by recvmsg(2)
-                let cm = unsafe { Some(ControlMessageOwned::decode_from(hdr))};
+                let cm = Some(unsafe { ControlMessageOwned::decode_from(hdr) } );
                 // Advance the internal pointer.  Safe if mhdr and cmsghdr point
                 // to valid data returned by recvmsg(2)
-                self.cmsghdr = unsafe {
-                    let p = CMSG_NXTHDR(self.mhdr as *const _, hdr as *const _);
-                    p.as_ref()
-                };
+                let p = unsafe{ CMSG_NXTHDR(self.mhdr as *const _, hdr as *const _) };
+                self.cmsghdr = unsafe { p.as_ref() };
                 cm
             }
         }
@@ -1010,10 +1006,9 @@ impl ControlMessageOwned {
                 let n = len / mem::size_of::<RawFd>();
                 let mut fds = Vec::with_capacity(n);
                 for i in 0..n {
-                    unsafe {
-                        let fdp = (p as *const RawFd).add(i);
-                        fds.push(ptr::read_unaligned(fdp));
-                    }
+                        let p = p as *const RawFd;
+                        let fdp = unsafe{ p.add(i) };
+                        fds.push(unsafe{ ptr::read_unaligned(fdp) });
                 }
                 ControlMessageOwned::ScmRights(fds)
             },
@@ -1052,9 +1047,11 @@ impl ControlMessageOwned {
                 let tp = p as *const libc::timespec;
                 let ts: libc::timespec = unsafe { ptr::read_unaligned(tp) };
                 let system = TimeSpec::from(ts);
-                let ts: libc::timespec = unsafe { ptr::read_unaligned(tp.add(1)) };
+                let tp_plus_1 = unsafe{ tp.add(1) };
+                let ts: libc::timespec = unsafe { ptr::read_unaligned(tp_plus_1) };
                 let hw_trans = TimeSpec::from(ts);
-                let ts: libc::timespec = unsafe { ptr::read_unaligned(tp.add(2)) };
+                let tp_plus_2 = unsafe{ tp.add(2) };
+                let ts: libc::timespec = unsafe { ptr::read_unaligned(tp_plus_2) };
                 let hw_raw = TimeSpec::from(ts);
                 let timestamping = Timestamps { system, hw_trans, hw_raw };
                 ControlMessageOwned::ScmTimestampsns(timestamping)
@@ -1184,7 +1181,7 @@ impl ControlMessageOwned {
         // CMSG_DATA buffer.  For local errors, there is no address included in the control
         // message, and SO_EE_OFFENDER(ee) points beyond the end of the buffer.  So, we need to
         // validate that the address object is in-bounds before we attempt to copy it.
-        let addrp = unsafe { libc::SO_EE_OFFENDER(ee) as *const T };
+        let addrp = unsafe { libc::SO_EE_OFFENDER(ee) } as *const T;
 
         if unsafe { addrp.offset(1) } as usize - (p as usize) > len {
             (err, None)
@@ -1373,7 +1370,7 @@ impl ControlMessage<'_> {
     /// The value of CMSG_SPACE on this message.
     /// Safe because CMSG_SPACE is always safe
     fn space(&self) -> usize {
-        unsafe{CMSG_SPACE(self.len() as libc::c_uint) as usize}
+        (unsafe{CMSG_SPACE(self.len() as libc::c_uint)}) as usize
     }
 
     /// The value of CMSG_LEN on this message.
@@ -1382,7 +1379,7 @@ impl ControlMessage<'_> {
               all(target_os = "linux", not(any(target_env = "musl", target_env = "ohos"))),
               target_os = "cygwin"))]
     fn cmsg_len(&self) -> usize {
-        unsafe{CMSG_LEN(self.len() as libc::c_uint) as usize}
+        (unsafe{CMSG_LEN(self.len() as libc::c_uint)}) as usize
     }
 
     #[cfg(not(any(target_os = "android",
@@ -1425,6 +1422,8 @@ impl ControlMessage<'_> {
                         cmsg_data,
                         size,
                     );
+                }
+                unsafe {
                     ptr::copy_nonoverlapping(
                         iv.as_ptr(),
                         cmsg_data.add(size),
@@ -1674,12 +1673,10 @@ impl ControlMessage<'_> {
     // Unsafe: cmsg must point to a valid cmsghdr with enough space to
     // encode self.
     unsafe fn encode_into(&self, cmsg: *mut cmsghdr) {
-        unsafe {
-            (*cmsg).cmsg_level = self.cmsg_level();
-            (*cmsg).cmsg_type = self.cmsg_type();
-            (*cmsg).cmsg_len = self.cmsg_len();
-            self.copy_to_cmsg_data( CMSG_DATA(cmsg) );
-        }
+            unsafe{ &mut *cmsg }.cmsg_level = self.cmsg_level();
+            unsafe{ &mut *cmsg }.cmsg_type = self.cmsg_type();
+            unsafe{ &mut *cmsg }.cmsg_len = self.cmsg_len();
+            self.copy_to_cmsg_data( unsafe{ CMSG_DATA(cmsg) } );
     }
 }
 
@@ -1988,7 +1985,8 @@ where
 
         // as long as we are not reading past the index writen by recvmmsg - address
         // will be initialized
-        let address = unsafe { self.rmm.addresses[self.current_index].assume_init() };
+        let address = self.rmm.addresses[self.current_index];
+        let address = unsafe { address.assume_init() };
 
         self.current_index += 1;
         Some(unsafe {
@@ -2108,19 +2106,18 @@ unsafe fn pack_mhdr_to_receive<S>(
     // initialize it.
     let mut mhdr = mem::MaybeUninit::<msghdr>::zeroed();
     let p = mhdr.as_mut_ptr();
-    unsafe {
+    let p = unsafe{ &mut *p };
         // it is important to use as_mut_ptr() here since S can be
         // a zero sized type representing by a dangling pointer.
         // as_mut_ptr() handles this case and uses a null pointer instead
-        (*p).msg_name = (*address).as_mut_ptr() as *mut c_void;
-        (*p).msg_namelen = S::size();
-        (*p).msg_iov = iov_buffer as *mut iovec;
-        (*p).msg_iovlen = iov_buffer_len as _;
-        (*p).msg_control = cmsg_buffer as *mut c_void;
-        (*p).msg_controllen = cmsg_capacity as _;
-        (*p).msg_flags = 0;
-        mhdr.assume_init()
-    }
+        p.msg_name = unsafe{ &mut *address }.as_mut_ptr() as *mut c_void;
+        p.msg_namelen = S::size();
+        p.msg_iov = iov_buffer as *mut iovec;
+        p.msg_iovlen = iov_buffer_len as _;
+        p.msg_control = cmsg_buffer as *mut c_void;
+        p.msg_controllen = cmsg_capacity as _;
+        p.msg_flags = 0;
+        unsafe { mhdr.assume_init() }
 }
 
 fn pack_mhdr_to_send<'a, I, C, S>(
@@ -2143,21 +2140,22 @@ fn pack_mhdr_to_send<'a, I, C, S>(
         ptr::null_mut()
     };
 
-    let mhdr = unsafe {
+    let mhdr = {
         // Musl's msghdr has private fields, so this is the only way to
         // initialize it.
         let mut mhdr = mem::MaybeUninit::<msghdr>::zeroed();
         let p = mhdr.as_mut_ptr();
-        (*p).msg_name = addr.map(S::as_ptr).unwrap_or(ptr::null()).cast_mut().cast();
-        (*p).msg_namelen = addr.map(S::len).unwrap_or(0);
+        let p = unsafe{ &mut *p };
+        p.msg_name = addr.map(S::as_ptr).unwrap_or(ptr::null()).cast_mut().cast();
+        p.msg_namelen = addr.map(S::len).unwrap_or(0);
         // transmute iov into a mutable pointer.  sendmsg doesn't really mutate
         // the buffer, but the standard says that it takes a mutable pointer
-        (*p).msg_iov = iov.as_ref().as_ptr().cast_mut().cast();
-        (*p).msg_iovlen = iov.as_ref().len() as _;
-        (*p).msg_control = cmsg_ptr;
-        (*p).msg_controllen = capacity as _;
-        (*p).msg_flags = 0;
-        mhdr.assume_init()
+        p.msg_iov = iov.as_ref().as_ptr().cast_mut().cast();
+        p.msg_iovlen = iov.as_ref().len() as _;
+        p.msg_control = cmsg_ptr;
+        p.msg_controllen = capacity as _;
+        p.msg_flags = 0;
+        unsafe { mhdr.assume_init() }
     };
 
     // Encode each cmsg.  This must happen after initializing the header because
@@ -2209,7 +2207,8 @@ pub fn recvmsg<'a, 'outer, 'inner, S>(fd: RawFd, iov: &'outer mut [IoSliceMut<'i
 
     let r = Errno::result(ret)?;
 
-    Ok(unsafe { read_mhdr(mhdr, r, msg_controllen, address.assume_init()) })
+    let address = unsafe{ address.assume_init() };
+    Ok(unsafe { read_mhdr(mhdr, r, msg_controllen, address) })
 }
 }
 
@@ -2246,7 +2245,7 @@ pub fn socket<T: Into<Option<SockProtocol>>>(
         -1 => Err(Errno::last()),
         fd => {
             // Safe because libc::socket returned success
-            unsafe { Ok(OwnedFd::from_raw_fd(fd)) }
+            Ok( unsafe{ OwnedFd::from_raw_fd(fd) } )
         }
     }
 }
@@ -2279,7 +2278,7 @@ pub fn socketpair<T: Into<Option<SockProtocol>>>(
     Errno::result(res)?;
 
     // Safe because socketpair returned success.
-    unsafe { Ok((OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]))) }
+    Ok( ( unsafe{ OwnedFd::from_raw_fd(fds[0]) }, unsafe{ OwnedFd::from_raw_fd(fds[1]) } ) )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2387,16 +2386,14 @@ pub fn connect(fd: RawFd, addr: &dyn SockaddrLike) -> Result<()> {
 ///
 /// [Further reading](https://pubs.opengroup.org/onlinepubs/9699919799/functions/recv.html)
 pub fn recv(sockfd: RawFd, buf: &mut [u8], flags: MsgFlags) -> Result<usize> {
-    unsafe {
-        let ret = libc::recv(
+        let ret = unsafe { libc::recv(
             sockfd,
             buf.as_mut_ptr().cast(),
             buf.len() as size_t,
             flags.bits(),
-        );
+        ) };
 
         Errno::result(ret).map(|r| r as usize)
-    }
 }
 
 /// Receive data from a connectionless or connection-oriented socket. Returns
@@ -2408,21 +2405,20 @@ pub fn recvfrom<T: SockaddrLike>(
     sockfd: RawFd,
     buf: &mut [u8],
 ) -> Result<(usize, Option<T>)> {
-    unsafe {
         let mut addr = mem::MaybeUninit::<T>::uninit();
         let mut len = mem::size_of_val(&addr) as socklen_t;
 
-        let ret = Errno::result(libc::recvfrom(
+        let ret = Errno::result( unsafe{ libc::recvfrom(
             sockfd,
             buf.as_mut_ptr().cast(),
             buf.len() as size_t,
             0,
             addr.as_mut_ptr().cast(),
             &mut len as *mut socklen_t,
-        ))? as usize;
+        ) } )? as usize;
 
-        Ok((ret, T::from_raw(addr.assume_init().as_ptr(), Some(len))))
-    }
+        let addr = unsafe { addr.assume_init() };
+        Ok( (ret, unsafe{ T::from_raw(addr.as_ptr(), Some(len)) }) )
 }
 
 /// Send a message to a socket
@@ -2516,32 +2512,30 @@ pub fn setsockopt<F: AsFd, O: SetSockOpt>(
 ///
 /// [Further reading](https://pubs.opengroup.org/onlinepubs/9699919799/functions/getpeername.html)
 pub fn getpeername<T: SockaddrLike>(fd: RawFd) -> Result<T> {
-    unsafe {
         let mut addr = mem::MaybeUninit::<T>::uninit();
         let mut len = T::size();
 
-        let ret = libc::getpeername(fd, addr.as_mut_ptr().cast(), &mut len);
+        let ret = unsafe { libc::getpeername(fd, addr.as_mut_ptr().cast(), &mut len) };
 
         Errno::result(ret)?;
 
-        T::from_raw(addr.assume_init().as_ptr(), Some(len)).ok_or(Errno::EINVAL)
-    }
+        let addr = unsafe{ addr.assume_init() };
+        unsafe{ T::from_raw(addr.as_ptr(), Some(len)) }.ok_or(Errno::EINVAL)
 }
 
 /// Get the current address to which the socket `fd` is bound.
 ///
 /// [Further reading](https://pubs.opengroup.org/onlinepubs/9699919799/functions/getsockname.html)
 pub fn getsockname<T: SockaddrLike>(fd: RawFd) -> Result<T> {
-    unsafe {
         let mut addr = mem::MaybeUninit::<T>::uninit();
         let mut len = T::size();
 
-        let ret = libc::getsockname(fd, addr.as_mut_ptr().cast(), &mut len);
+        let ret = unsafe{ libc::getsockname(fd, addr.as_mut_ptr().cast(), &mut len) };
 
         Errno::result(ret)?;
 
-        T::from_raw(addr.assume_init().as_ptr(), Some(len)).ok_or(Errno::EINVAL)
-    }
+        let addr = unsafe { addr.assume_init() };
+        unsafe{ T::from_raw(addr.as_ptr(), Some(len)) }.ok_or(Errno::EINVAL)
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -2558,15 +2552,11 @@ pub enum Shutdown {
 ///
 /// [Further reading](https://pubs.opengroup.org/onlinepubs/9699919799/functions/shutdown.html)
 pub fn shutdown(df: RawFd, how: Shutdown) -> Result<()> {
-    unsafe {
-        use libc::shutdown;
-
         let how = match how {
             Shutdown::Read => libc::SHUT_RD,
             Shutdown::Write => libc::SHUT_WR,
             Shutdown::Both => libc::SHUT_RDWR,
         };
 
-        Errno::result(shutdown(df, how)).map(drop)
-    }
+        Errno::result(unsafe{ libc::shutdown(df, how) }).map(drop)
 }

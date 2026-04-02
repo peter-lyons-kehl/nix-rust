@@ -1329,16 +1329,14 @@ impl SetSockOpt for AlgSetAeadAuthSize {
     type Val = usize;
 
     fn set<F: AsFd>(&self, fd: &F, val: &usize) -> Result<()> {
-        unsafe {
-            let res = libc::setsockopt(
+            let res = unsafe{ libc::setsockopt(
                 fd.as_fd().as_raw_fd(),
                 libc::SOL_ALG,
                 libc::ALG_SET_AEAD_AUTHSIZE,
                 ::std::ptr::null(),
                 *val as libc::socklen_t,
-            );
+            ) };
             Errno::result(res).map(drop)
-        }
     }
 }
 
@@ -1363,16 +1361,14 @@ where
     type Val = T;
 
     fn set<F: AsFd>(&self, fd: &F, val: &T) -> Result<()> {
-        unsafe {
-            let res = libc::setsockopt(
+            let res = unsafe{ libc::setsockopt(
                 fd.as_fd().as_raw_fd(),
                 libc::SOL_ALG,
                 libc::ALG_SET_KEY,
                 val.as_ref().as_ptr().cast(),
                 val.as_ref().len() as libc::socklen_t,
-            );
+            ) };
             Errno::result(res).map(drop)
-        }
     }
 }
 
@@ -1410,16 +1406,14 @@ where
     type Val = T;
 
     fn set<F: AsFd>(&self, fd: &F, val: &Self::Val) -> Result<()> {
-        unsafe {
-            let res = libc::setsockopt(
+            let res = unsafe{ libc::setsockopt(
                 fd.as_fd().as_raw_fd(),
                 libc::SOL_TCP,
                 libc::TCP_ULP,
                 val.as_ref().as_ptr().cast(),
                 val.as_ref().len() as libc::socklen_t,
-            );
+            ) };
             Errno::result(res).map(drop)
-        }
     }
 }
 
@@ -1470,16 +1464,14 @@ impl SetSockOpt for TcpTlsTx {
                 (<*const _>::cast(crypto_info), mem::size_of_val(crypto_info))
             }
         };
-        unsafe {
-            let res = libc::setsockopt(
+            let res = unsafe{ libc::setsockopt(
                 fd.as_fd().as_raw_fd(),
                 libc::SOL_TLS,
                 libc::TLS_TX,
                 ffi_ptr,
                 ffi_len as libc::socklen_t,
-            );
+            ) };
             Errno::result(res).map(drop)
-        }
     }
 }
 
@@ -1516,16 +1508,14 @@ impl SetSockOpt for TcpTlsRx {
                 (<*const _>::cast(crypto_info), mem::size_of_val(crypto_info))
             }
         };
-        unsafe {
-            let res = libc::setsockopt(
+            let res = unsafe { libc::setsockopt(
                 fd.as_fd().as_raw_fd(),
                 libc::SOL_TLS,
                 libc::TLS_RX,
                 ffi_ptr,
                 ffi_len as libc::socklen_t,
-            );
+            ) };
             Errno::result(res).map(drop)
-        }
     }
 }
 
@@ -1543,16 +1533,14 @@ impl SetSockOpt for FilterAttach {
         if val.len() > libc::FILNAME_MAX as usize {
             return Err(Errno::EINVAL);
         }
-        unsafe {
-            let res = libc::setsockopt(
+            let res = unsafe{ libc::setsockopt(
                 fd.as_fd().as_raw_fd(),
                 libc::SOL_FILTER,
                 libc::FIL_ATTACH,
                 val.as_bytes().as_ptr().cast(),
                 val.len() as libc::socklen_t,
-            );
+            ) };
             Errno::result(res).map(drop)
-        }
     }
 }
 
@@ -1569,16 +1557,14 @@ impl SetSockOpt for FilterDetach {
         if val.len() > libc::FILNAME_MAX as usize {
             return Err(Errno::EINVAL);
         }
-        unsafe {
-            let res = libc::setsockopt(
+            let res = unsafe{ libc::setsockopt(
                 fd.as_fd().as_raw_fd(),
                 libc::SOL_FILTER,
                 libc::FIL_DETACH,
                 val.as_bytes().as_ptr().cast(),
                 val.len() as libc::socklen_t,
-            );
+            ) };
             Errno::result(res).map(drop)
-        }
     }
 }
 /*
@@ -1705,7 +1691,7 @@ impl Get<bool> for GetBool {
             mem::size_of::<c_int>(),
             "invalid getsockopt implementation"
         );
-        unsafe { self.val.assume_init() != 0 }
+        (unsafe { self.val.assume_init() }) != 0
     }
 }
 
@@ -1824,7 +1810,7 @@ impl Get<usize> for GetUsize {
             mem::size_of::<c_int>(),
             "invalid getsockopt implementation"
         );
-        unsafe { self.val.assume_init() as usize }
+        (unsafe { self.val.assume_init() }) as usize
     }
 }
 
@@ -1884,7 +1870,8 @@ impl Get<OwnedFd> for GetOwnedFd {
             mem::size_of::<c_int>(),
             "invalid getsockopt implementation"
         );
-        unsafe { OwnedFd::from_raw_fd(self.val.assume_init() as RawFd) }
+        let val = unsafe { self.val.assume_init() };
+        unsafe { OwnedFd::from_raw_fd(val as RawFd) }
     }
 }
 

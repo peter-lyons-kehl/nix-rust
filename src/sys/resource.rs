@@ -396,9 +396,7 @@ impl Usage {
 ///
 /// Note: `getrusage` provides a safe wrapper to libc's [`libc::getrusage`].
 pub fn getrusage(who: UsageWho) -> Result<Usage> {
-    unsafe {
-        let mut rusage = mem::MaybeUninit::<rusage>::uninit();
-        let res = libc::getrusage(who as c_int, rusage.as_mut_ptr());
-        Errno::result(res).map(|_| Usage(rusage.assume_init()))
-    }
+    let mut rusage = mem::MaybeUninit::<rusage>::uninit();
+    let res = unsafe { libc::getrusage(who as c_int, rusage.as_mut_ptr()) };
+    Errno::result(res).map(|_| Usage(unsafe{ rusage.assume_init() }))
 }

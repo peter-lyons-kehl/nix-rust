@@ -104,8 +104,7 @@ pub fn memfd_create<P: NixPath + ?Sized>(
     flags: MFdFlags,
 ) -> Result<OwnedFd> {
     let res = name.with_nix_path(|cstr| {
-        unsafe {
-            cfg_if! {
+        cfg_if! {
             if #[cfg(all(
                 // Android does not have a memfd_create symbol
                 not(target_os = "android"),
@@ -117,11 +116,10 @@ pub fn memfd_create<P: NixPath + ?Sized>(
                     target_env = "ohos"
                 )))]
             {
-                libc::memfd_create(cstr.as_ptr(), flags.bits())
+                unsafe { libc::memfd_create(cstr.as_ptr(), flags.bits()) }
             } else {
-                libc::syscall(libc::SYS_memfd_create, cstr.as_ptr(), flags.bits())
+                unsafe { libc::syscall(libc::SYS_memfd_create, cstr.as_ptr(), flags.bits()) }
             }
-        }
         }
     })?;
 

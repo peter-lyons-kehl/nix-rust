@@ -61,10 +61,8 @@ fn _signalfd<F: AsFd>(
     flags: SfdFlags,
 ) -> Result<OwnedFd> {
     let raw_fd = fd.map_or(-1, |x| x.as_fd().as_raw_fd());
-    unsafe {
-        Errno::result(libc::signalfd(raw_fd, mask.as_ref(), flags.bits()))
-            .map(|raw_fd| FromRawFd::from_raw_fd(raw_fd))
-    }
+    Errno::result(unsafe{libc::signalfd(raw_fd, mask.as_ref(), flags.bits())})
+        .map(|raw_fd| unsafe { FromRawFd::from_raw_fd(raw_fd) })
 }
 
 /// A helper struct for creating, reading and closing a `signalfd` instance.

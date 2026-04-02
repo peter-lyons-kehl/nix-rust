@@ -224,12 +224,11 @@ where
     if event.is_none() && op != EpollOp::EpollCtlDel {
         Err(Errno::EINVAL)
     } else {
-        let res = unsafe {
-            if let Some(ref mut event) = event {
-                libc::epoll_ctl(epfd, op as c_int, fd, &mut event.event)
-            } else {
-                libc::epoll_ctl(epfd, op as c_int, fd, std::ptr::null_mut())
-            }
+        let res =
+        if let Some(ref mut event) = event {
+            unsafe { libc::epoll_ctl(epfd, op as c_int, fd, &mut event.event) }
+        } else {
+            unsafe { libc::epoll_ctl(epfd, op as c_int, fd, std::ptr::null_mut()) }
         };
         Errno::result(res).map(drop)
     }

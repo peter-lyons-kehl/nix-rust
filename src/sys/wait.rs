@@ -369,13 +369,10 @@ pub fn waitid(id: Id, flags: WaitPidFlag) -> Result<WaitStatus> {
         }
     };
 
-    let siginfo = unsafe {
-        // Memory is zeroed rather than uninitialized, as not all platforms
-        // initialize the memory in the StillAlive case
-        let mut siginfo: libc::siginfo_t = std::mem::zeroed();
-        Errno::result(libc::waitid(idtype, idval, &mut siginfo, flags.bits()))?;
-        siginfo
-    };
+    // Memory is zeroed rather than uninitialized, as not all platforms
+    // initialize the memory in the StillAlive case
+    let mut siginfo: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    Errno::result(unsafe { libc::waitid(idtype, idval, &mut siginfo, flags.bits()) })?;
 
     unsafe { WaitStatus::from_siginfo(&siginfo) }
 }

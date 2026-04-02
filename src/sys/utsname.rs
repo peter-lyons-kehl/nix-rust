@@ -45,11 +45,9 @@ impl UtsName {
 
 /// Get system identification
 pub fn uname() -> Result<UtsName> {
-    unsafe {
-        let mut ret = mem::MaybeUninit::zeroed();
-        Errno::result(libc::uname(ret.as_mut_ptr()))?;
-        Ok(UtsName(ret.assume_init()))
-    }
+    let mut ret = mem::MaybeUninit::zeroed();
+    Errno::result(unsafe{ libc::uname(ret.as_mut_ptr()) })?;
+    Ok(UtsName(unsafe{ ret.assume_init() }))
 }
 
 fn cast_and_trim(slice: &[c_char]) -> &OsStr {

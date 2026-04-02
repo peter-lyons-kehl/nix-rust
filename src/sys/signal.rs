@@ -505,7 +505,7 @@ impl SigSet {
         let mut sigset = mem::MaybeUninit::uninit();
         let _ = unsafe { libc::sigfillset(sigset.as_mut_ptr()) };
 
-        unsafe{ SigSet { sigset: sigset.assume_init() } }
+        SigSet { sigset: unsafe{ sigset.assume_init() } }
     }
 
     /// Initialize to include nothing.
@@ -514,7 +514,7 @@ impl SigSet {
         let mut sigset = mem::MaybeUninit::uninit();
         let _ = unsafe { libc::sigemptyset(sigset.as_mut_ptr()) };
 
-        unsafe{ SigSet { sigset: sigset.assume_init() } }
+        SigSet { sigset: unsafe { sigset.assume_init() } }
     }
 
     /// Add the specified signal to the set.
@@ -556,7 +556,7 @@ impl SigSet {
     pub fn thread_get_mask() -> Result<SigSet> {
         let mut oldmask = mem::MaybeUninit::uninit();
         do_pthread_sigmask(SigmaskHow::SIG_SETMASK, None, Some(oldmask.as_mut_ptr()))?;
-        Ok(unsafe{ SigSet{sigset: oldmask.assume_init()}})
+        Ok( SigSet{sigset: unsafe{oldmask.assume_init()}})
     }
 
     /// Sets the set of signals as the signal mask for the calling thread.
@@ -578,7 +578,7 @@ impl SigSet {
     pub fn thread_swap_mask(&self, how: SigmaskHow) -> Result<SigSet> {
         let mut oldmask = mem::MaybeUninit::uninit();
         do_pthread_sigmask(how, Some(self), Some(oldmask.as_mut_ptr()))?;
-        Ok(unsafe{ SigSet{sigset: oldmask.assume_init()}})
+        Ok( SigSet{sigset: unsafe{ oldmask.assume_init()}})
     }
 
     /// Suspends execution of the calling thread until one of the signals in the
@@ -590,9 +590,9 @@ impl SigSet {
         let mut signum = mem::MaybeUninit::uninit();
         let res = unsafe { libc::sigwait(&self.sigset as *const libc::sigset_t, signum.as_mut_ptr()) };
 
-        Errno::result(res).map(|_| unsafe {
-            Signal::try_from(signum.assume_init()).unwrap()
-        })
+        Errno::result(res).map(|_|
+            Signal::try_from(unsafe{ signum.assume_init() }).unwrap()
+        )
     }
 
     /// Wait for a signal
@@ -786,30 +786,29 @@ impl SigAction {
     /// the signal-catching function.
     pub fn new(handler: SigHandler, flags: SaFlags, mask: SigSet) -> SigAction {
         unsafe fn install_sig(p: *mut libc::sigaction, handler: SigHandler) {
-            unsafe {
-                 (*p).sa_sigaction = match handler {
-                    SigHandler::SigDfl => libc::SIG_DFL,
-                    SigHandler::SigIgn => libc::SIG_IGN,
-                    SigHandler::Handler(f) => f as *const extern "C" fn(libc::c_int) as usize,
-                    #[cfg(not(target_os = "redox"))]
-                    SigHandler::SigAction(f) => f as *const extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void) as usize,
-                };
-            }
+            let sa_sigaction =
+                match handler {
+                SigHandler::SigDfl => libc::SIG_DFL,
+                SigHandler::SigIgn => libc::SIG_IGN,
+                SigHandler::Handler(f) => f as *const extern "C" fn(libc::c_int) as usize,
+                #[cfg(not(target_os = "redox"))]
+                SigHandler::SigAction(f) => f as *const extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void) as usize,
+            };
+            unsafe { (*p).sa_sigaction = sa_sigaction; }
         }
 
         let mut s = mem::MaybeUninit::<libc::sigaction>::uninit();
-        unsafe {
-            let p = s.as_mut_ptr();
-            install_sig(p, handler);
-            (*p).sa_flags = match handler {
-                #[cfg(not(target_os = "redox"))]
-                SigHandler::SigAction(_) => (flags | SaFlags::SA_SIGINFO).bits(),
-                _ => (flags - SaFlags::SA_SIGINFO).bits(),
-            };
-            (*p).sa_mask = mask.sigset;
+        let p = s.as_mut_ptr();
+        unsafe { install_sig(p, handler);}
+        let sa_flags = match handler {
+            #[cfg(not(target_os = "redox"))]
+            SigHandler::SigAction(_) => (flags | SaFlags::SA_SIGINFO).bits(),
+            _ => (flags - SaFlags::SA_SIGINFO).bits(),
+        };
+        unsafe { (*p).sa_flags = sa_flags; }
+        unsafe { (*p).sa_mask = mask.sigset; }
 
-            SigAction { sigaction: s.assume_init() }
-        }
+        SigAction { sigaction: unsafe{ s.assume_init() }}
     }
 
     /// Returns the flags set on the action.
@@ -1218,21 +1217,19 @@ mod sigevent {
                     .field("sigev_signo", &self.sigev_signo)
                     .field("sigev_value", &self.sigev_value);
                 // Safe because we check the sigev_notify discriminant
-                unsafe {
-                    match self.sigev_notify {
-                        libc::SIGEV_KEVENT => {
-                            ds.field("sigev_notify_kevent_flags", &self._sigev_un._kevent_flags);
-                        }
-                        libc::SIGEV_THREAD_ID => {
-                            ds.field("sigev_notify_thread_id", &self._sigev_un._threadid);
-                        }
-                        libc::SIGEV_THREAD => {
-                            ds.field("sigev_notify_function", &self._sigev_un._sigev_thread._function);
-                            ds.field("sigev_notify_attributes", &self._sigev_un._sigev_thread._attribute);
-                        }
-                        _ => ()
-                    };
-                }
+                match self.sigev_notify {
+                    libc::SIGEV_KEVENT => {
+                        ds.field("sigev_notify_kevent_flags", unsafe { &self._sigev_un._kevent_flags});
+                    }
+                    libc::SIGEV_THREAD_ID => {
+                        ds.field("sigev_notify_thread_id", unsafe {&self._sigev_un._threadid});
+                    }
+                    libc::SIGEV_THREAD => {
+                        ds.field("sigev_notify_function", unsafe {&self._sigev_un._sigev_thread._function});
+                        ds.field("sigev_notify_attributes", unsafe{&self._sigev_un._sigev_thread._attribute});
+                    }
+                    _ => ()
+                };
                 ds.finish()
             }
         }
@@ -1243,19 +1240,17 @@ mod sigevent {
                 equals &= self.sigev_signo == other.sigev_signo;
                 equals &= self.sigev_value == other.sigev_value;
                 // Safe because we check the sigev_notify discriminant
-                unsafe {
-                    match self.sigev_notify {
-                        libc::SIGEV_KEVENT => {
-                            equals &= self._sigev_un._kevent_flags == other._sigev_un._kevent_flags;
-                        }
-                        libc::SIGEV_THREAD_ID => {
-                            equals &= self._sigev_un._threadid == other._sigev_un._threadid;
-                        }
-                        libc::SIGEV_THREAD => {
-                            equals &= self._sigev_un._sigev_thread == other._sigev_un._sigev_thread;
-                        }
-                        _ => /* The union field is don't care */ ()
+                match self.sigev_notify {   
+                    libc::SIGEV_KEVENT => {
+                        equals &= unsafe{self._sigev_un._kevent_flags} == unsafe{other._sigev_un._kevent_flags};
                     }
+                    libc::SIGEV_THREAD_ID => {
+                        equals &= unsafe{self._sigev_un._threadid} == unsafe{other._sigev_un._threadid};
+                    }
+                    libc::SIGEV_THREAD => {
+                        equals &= unsafe{self._sigev_un._sigev_thread} == unsafe{other._sigev_un._sigev_thread};
+                    }
+                    _ => /* The union field is don't care */ ()
                 }
                 equals
             }
@@ -1269,19 +1264,17 @@ mod sigevent {
                 self.sigev_signo.hash(s);
                 self.sigev_value.hash(s);
                 // Safe because we check the sigev_notify discriminant
-                unsafe {
-                    match self.sigev_notify {
-                        libc::SIGEV_KEVENT => {
-                            self._sigev_un._kevent_flags.hash(s);
-                        }
-                        libc::SIGEV_THREAD_ID => {
-                            self._sigev_un._threadid.hash(s);
-                        }
-                        libc::SIGEV_THREAD => {
-                            self._sigev_un._sigev_thread.hash(s);
-                        }
-                        _ => /* The union field is don't care */ ()
+                match self.sigev_notify {
+                    libc::SIGEV_KEVENT => {
+                        unsafe{&self._sigev_un._kevent_flags}.hash(s);
                     }
+                    libc::SIGEV_THREAD_ID => {
+                        unsafe{&self._sigev_un._threadid}.hash(s);
+                    }
+                    libc::SIGEV_THREAD => {
+                        unsafe{&self._sigev_un._sigev_thread}.hash(s);
+                    }
+                    _ => /* The union field is don't care */ ()
                 }
             }
         }

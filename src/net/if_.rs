@@ -366,14 +366,12 @@ mod if_nameindex {
         type Item = &'a Interface;
         #[inline]
         fn next(&mut self) -> Option<Self::Item> {
-            unsafe {
-                if (*self.ptr).if_index == 0 {
-                    None
-                } else {
-                    let ret = &*(self.ptr as *const Interface);
-                    self.ptr = self.ptr.add(1);
-                    Some(ret)
-                }
+            if unsafe {&*self.ptr}.if_index == 0 {
+                None
+            } else {
+                let ret = unsafe { &*(self.ptr as *const Interface) };
+                self.ptr = unsafe { self.ptr.add(1) };
+                Some(ret)
             }
         }
     }
@@ -387,11 +385,9 @@ mod if_nameindex {
     /// }
     /// ```
     pub fn if_nameindex() -> Result<Interfaces> {
-        unsafe {
-            let ifs = libc::if_nameindex();
-            let ptr = NonNull::new(ifs).ok_or_else(Error::last)?;
-            Ok(Interfaces { ptr })
-        }
+        let ifs = unsafe { libc::if_nameindex() };
+        let ptr = NonNull::new(ifs).ok_or_else(Error::last)?;
+        Ok(Interfaces { ptr })
     }
 }
 #[cfg(any(

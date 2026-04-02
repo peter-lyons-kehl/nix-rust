@@ -364,14 +364,16 @@ impl Fanotify {
         let nread = read(&self.fd, &mut buffer)?;
 
         while (nread - offset) >= metadata_size {
-            let metadata = unsafe {
-                let mut metadata =
-                    MaybeUninit::<libc::fanotify_event_metadata>::uninit();
+            let mut metadata =
+                MaybeUninit::<libc::fanotify_event_metadata>::uninit();
+            unsafe {
                 ptr::copy_nonoverlapping(
                     buffer.as_ptr().add(offset),
                     metadata.as_mut_ptr().cast(),
                     (BUFSIZ - offset).min(metadata_size),
                 );
+            }
+            let metadata = unsafe {
                 metadata.assume_init()
             };
 

@@ -379,7 +379,7 @@ libc_bitflags! {
 ///
 /// [`mlock(2)`]: https://man7.org/linux/man-pages/man2/mlock.2.html
 pub unsafe fn mlock(addr: NonNull<c_void>, length: size_t) -> Result<()> {
-    unsafe { Errno::result(libc::mlock(addr.as_ptr(), length)).map(drop) }
+    Errno::result(unsafe{libc::mlock(addr.as_ptr(), length)}).map(drop)
 }
 
 /// Unlocks all memory pages that contain part of the address range with
@@ -392,7 +392,7 @@ pub unsafe fn mlock(addr: NonNull<c_void>, length: size_t) -> Result<()> {
 ///
 /// [`munlock(2)`]: https://man7.org/linux/man-pages/man2/munlock.2.html
 pub unsafe fn munlock(addr: NonNull<c_void>, length: size_t) -> Result<()> {
-    unsafe { Errno::result(libc::munlock(addr.as_ptr(), length)).map(drop) }
+    Errno::result(unsafe{libc::munlock(addr.as_ptr(), length)}).map(drop)
 }
 
 /// Locks all memory pages mapped into this process' address space.
@@ -402,7 +402,7 @@ pub unsafe fn munlock(addr: NonNull<c_void>, length: size_t) -> Result<()> {
 /// [`mlockall(2)`]: https://man7.org/linux/man-pages/man2/mlockall.2.html
 #[cfg(not(any(target_os = "haiku", target_os = "cygwin", target_os = "redox")))]
 pub fn mlockall(flags: MlockAllFlags) -> Result<()> {
-    unsafe { Errno::result(libc::mlockall(flags.bits())) }.map(drop)
+    Errno::result(unsafe{libc::mlockall(flags.bits())}).map(drop)
 }
 
 /// Unlocks all memory pages mapped into this process' address space.
@@ -412,7 +412,7 @@ pub fn mlockall(flags: MlockAllFlags) -> Result<()> {
 /// [`munlockall(2)`]: https://man7.org/linux/man-pages/man2/munlockall.2.html
 #[cfg(not(any(target_os = "haiku", target_os = "cygwin", target_os = "redox")))]
 pub fn munlockall() -> Result<()> {
-    unsafe { Errno::result(libc::munlockall()) }.map(drop)
+    Errno::result(unsafe{libc::munlockall()}).map(drop)
 }
 
 /// Allocate memory, or map files or devices into memory
@@ -538,7 +538,7 @@ pub unsafe fn mremap(
 ///
 /// [`munmap(2)`]: https://man7.org/linux/man-pages/man2/munmap.2.html
 pub unsafe fn munmap(addr: NonNull<c_void>, len: size_t) -> Result<()> {
-    unsafe { Errno::result(libc::munmap(addr.as_ptr(), len)).map(drop) }
+    Errno::result(unsafe{libc::munmap(addr.as_ptr(), len)}).map(drop)
 }
 
 /// give advice about use of memory
@@ -569,9 +569,7 @@ pub unsafe fn madvise(
         }
     };
 
-    unsafe {
-        Errno::result(libc::madvise(ptr, length, advise as i32)).map(drop)
-    }
+    Errno::result(unsafe{libc::madvise(ptr, length, advise as i32)}).map(drop)
 }
 
 /// Set protection of memory mapping.
@@ -606,10 +604,8 @@ pub unsafe fn mprotect(
     length: size_t,
     prot: ProtFlags,
 ) -> Result<()> {
-    unsafe {
-        Errno::result(libc::mprotect(addr.as_ptr(), length, prot.bits()))
+    Errno::result(unsafe {libc::mprotect(addr.as_ptr(), length, prot.bits())})
             .map(drop)
-    }
 }
 
 /// synchronize a mapped region
@@ -625,10 +621,8 @@ pub unsafe fn msync(
     length: size_t,
     flags: MsFlags,
 ) -> Result<()> {
-    unsafe {
-        Errno::result(libc::msync(addr.as_ptr(), length, flags.bits()))
+    Errno::result(unsafe{libc::msync(addr.as_ptr(), length, flags.bits())})
             .map(drop)
-    }
 }
 
 #[cfg(not(target_os = "android"))]

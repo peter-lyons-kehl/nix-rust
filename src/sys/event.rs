@@ -47,7 +47,7 @@ impl Kqueue {
     pub fn new() -> Result<Self> {
         let res = unsafe { libc::kqueue() };
 
-        Errno::result(res).map(|fd| unsafe { Self(OwnedFd::from_raw_fd(fd)) })
+        Errno::result(res).map(|fd| Self(unsafe { OwnedFd::from_raw_fd(fd) } ) )
     }
 
     /// Register new events with the kqueue, and return any pending events to

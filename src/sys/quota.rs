@@ -242,18 +242,15 @@ fn quotactl<P: ?Sized + NixPath>(
     id: c_int,
     addr: *mut c_char,
 ) -> Result<()> {
-    unsafe {
-        Errno::clear();
-        let res = match special {
-            Some(dev) => dev.with_nix_path(|path| {
-                libc::quotactl(cmd.as_int(), path.as_ptr(), id, addr)
-            }),
-            None => Ok(libc::quotactl(cmd.as_int(), ptr::null(), id, addr)),
-        }?;
-
-        Errno::result(res).map(drop)
-    }
-}
+    Errno::clear();
+    let res = match special {
+        Some(dev) => dev.with_nix_path(|path| {
+            unsafe {libc::quotactl(cmd.as_int(), path.as_ptr(), id, addr)}
+        }),
+        None => Ok(unsafe{libc::quotactl(cmd.as_int(), ptr::null(), id, addr)}),
+    }?;
+    Errno::result(res).map(drop)
+ }
 
 /// Turn on disk quotas for a block device.
 pub fn quotactl_on<P: ?Sized + NixPath>(
@@ -315,7 +312,7 @@ pub fn quotactl_get<P: ?Sized + NixPath>(
         id,
         dqblk.as_mut_ptr().cast(),
     )?;
-    Ok(unsafe { Dqblk(dqblk.assume_init()) })
+    Ok( Dqblk(unsafe{ dqblk.assume_init()} ))
 }
 
 /// Configure quota values for the specified fields for a given user/group id.

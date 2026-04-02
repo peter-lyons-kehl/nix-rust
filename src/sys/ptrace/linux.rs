@@ -326,10 +326,8 @@ fn ptrace_peek(
     addr: AddressType,
     data: *mut c_void,
 ) -> Result<c_long> {
-    let ret = unsafe {
-        Errno::clear();
-        libc::ptrace(request as RequestType, libc::pid_t::from(pid), addr, data)
-    };
+    Errno::clear();
+    let ret = unsafe{ libc::ptrace(request as RequestType, libc::pid_t::from(pid), addr, data) };
     match Errno::result(ret) {
         Ok(..) | Err(Errno::UnknownErrno) => Ok(ret),
         err @ Err(..) => err,
@@ -407,8 +405,8 @@ pub fn getregset<S: RegisterSet>(pid: Pid) -> Result<S::Regs> {
             pid,
             S::VALUE as i32 as AddressType,
             (&mut iov as *mut libc::iovec).cast(),
-        )?;
-    };
+        )
+    }?;
     Ok(unsafe { data.assume_init() })
 }
 
@@ -489,8 +487,8 @@ pub fn setregset<S: RegisterSet>(pid: Pid, mut regs: S::Regs) -> Result<()> {
             pid,
             S::VALUE as i32 as AddressType,
             (&mut iov as *mut libc::iovec).cast(),
-        )?;
-    }
+        )
+    }?;
     Ok(())
 }
 
@@ -518,15 +516,14 @@ unsafe fn ptrace_other(
     addr: AddressType,
     data: *mut c_void,
 ) -> Result<c_long> {
-    unsafe {
-        Errno::result(libc::ptrace(
+    Errno::result (
+        unsafe{ libc::ptrace(
             request as RequestType,
             libc::pid_t::from(pid),
             addr,
             data,
-        ))
+        )} )
         .map(|_| 0)
-    }
 }
 
 /// Set options, as with `ptrace(PTRACE_SETOPTIONS, ...)`.
@@ -554,8 +551,8 @@ pub fn getsiginfo(pid: Pid) -> Result<siginfo_t> {
 
 /// Set siginfo as with `ptrace(PTRACE_SETSIGINFO, ...)`
 pub fn setsiginfo(pid: Pid, sig: &siginfo_t) -> Result<()> {
+    Errno::clear();
     let ret = unsafe {
-        Errno::clear();
         libc::ptrace(
             Request::PTRACE_SETSIGINFO as RequestType,
             libc::pid_t::from(pid),
@@ -587,9 +584,8 @@ pub fn traceme() -> Result<()> {
             Pid::from_raw(0),
             ptr::null_mut(),
             ptr::null_mut(),
-        )
+        )}
         .map(drop) // ignore the useless return value
-    }
 }
 
 /// Continue execution until the next syscall, as with `ptrace(PTRACE_SYSCALL, ...)`
@@ -603,8 +599,7 @@ pub fn syscall<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
     };
     unsafe {
         ptrace_other(Request::PTRACE_SYSCALL, pid, ptr::null_mut(), data)
-            .map(drop) // ignore the useless return value
-    }
+    }.map(drop) // ignore the useless return value
 }
 
 /// Continue execution until the next syscall, as with `ptrace(PTRACE_SYSEMU, ...)`
@@ -624,9 +619,8 @@ pub fn sysemu<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
     };
     unsafe {
         ptrace_other(Request::PTRACE_SYSEMU, pid, ptr::null_mut(), data)
-            .map(drop)
+    }.map(drop)
         // ignore the useless return value
-    }
 }
 
 /// Attach to a running process, as with `ptrace(PTRACE_ATTACH, ...)`
@@ -640,8 +634,7 @@ pub fn attach(pid: Pid) -> Result<()> {
             ptr::null_mut(),
             ptr::null_mut(),
         )
-        .map(drop) // ignore the useless return value
-    }
+    }.map(drop) // ignore the useless return value
 }
 
 /// Attach to a running process, as with `ptrace(PTRACE_SEIZE, ...)`
@@ -656,8 +649,7 @@ pub fn seize(pid: Pid, options: Options) -> Result<()> {
             ptr::null_mut(),
             options.bits() as *mut c_void,
         )
-        .map(drop) // ignore the useless return value
-    }
+    }.map(drop) // ignore the useless return value
 }
 
 /// Detaches the current running process, as with `ptrace(PTRACE_DETACH, ...)`
@@ -671,8 +663,7 @@ pub fn detach<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
     };
     unsafe {
         ptrace_other(Request::PTRACE_DETACH, pid, ptr::null_mut(), data)
-            .map(drop)
-    }
+        }.map(drop)
 }
 
 /// Restart the stopped tracee process, as with `ptrace(PTRACE_CONT, ...)`
@@ -685,9 +676,8 @@ pub fn cont<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
         None => ptr::null_mut(),
     };
     unsafe {
-        ptrace_other(Request::PTRACE_CONT, pid, ptr::null_mut(), data).map(drop)
+        ptrace_other(Request::PTRACE_CONT, pid, ptr::null_mut(), data)}.map(drop)
         // ignore the useless return value
-    }
 }
 
 /// Stop a tracee, as with `ptrace(PTRACE_INTERRUPT, ...)`
@@ -702,8 +692,7 @@ pub fn interrupt(pid: Pid) -> Result<()> {
             ptr::null_mut(),
             ptr::null_mut(),
         )
-        .map(drop)
-    }
+        }.map(drop)
 }
 
 /// Issues a kill request as with `ptrace(PTRACE_KILL, ...)`
@@ -717,8 +706,7 @@ pub fn kill(pid: Pid) -> Result<()> {
             ptr::null_mut(),
             ptr::null_mut(),
         )
-        .map(drop)
-    }
+        }.map(drop)
 }
 
 /// Move the stopped tracee process forward by a single step as with
@@ -751,8 +739,7 @@ pub fn step<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
     };
     unsafe {
         ptrace_other(Request::PTRACE_SINGLESTEP, pid, ptr::null_mut(), data)
-            .map(drop)
-    }
+        }.map(drop)
 }
 
 /// Move the stopped tracee process forward by a single step or stop at the next syscall
@@ -778,8 +765,7 @@ pub fn sysemu_step<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
             ptr::null_mut(),
             data,
         )
-        .map(drop) // ignore the useless return value
-    }
+        }.map(drop) // ignore the useless return value
 }
 
 /// Reads a word from a processes memory at the given address, as with
@@ -797,8 +783,7 @@ pub fn write(pid: Pid, addr: AddressType, data: c_long) -> Result<()> {
         // `ptrace_other` is a common abstract
         // but in `PTRACE_POKEDATA` situation, `data` is exactly what will be wtitten
         ptrace_other(Request::PTRACE_POKEDATA, pid, addr, data as *mut c_void)
-            .map(drop)
-    }
+        }.map(drop)
 }
 
 /// Reads a word from a user area at `offset`, as with ptrace(PTRACE_PEEKUSER, ...).
@@ -816,6 +801,5 @@ pub fn write_user(pid: Pid, offset: AddressType, data: c_long) -> Result<()> {
         // `ptrace_other` is a common abstract
         // but in `PTRACE_POKEDATA` situation, `data` is exactly what will be wtitten
         ptrace_other(Request::PTRACE_POKEUSER, pid, offset, data as *mut c_void)
-            .map(drop)
-    }
+        }.map(drop)
 }

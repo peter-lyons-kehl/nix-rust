@@ -109,15 +109,15 @@ impl MqAttr {
         mq_curmsgs: mq_attr_member_t,
     ) -> MqAttr {
         let mut attr = mem::MaybeUninit::<libc::mq_attr>::uninit();
-        unsafe {
-            let p = attr.as_mut_ptr();
+        let p = attr.as_mut_ptr();
+        unsafe {//OK unsafe "bulk"
             (*p).mq_flags = mq_flags;
             (*p).mq_maxmsg = mq_maxmsg;
             (*p).mq_msgsize = mq_msgsize;
             (*p).mq_curmsgs = mq_curmsgs;
-            MqAttr {
-                mq_attr: attr.assume_init(),
-            }
+        }            
+        MqAttr {
+            mq_attr: unsafe { attr.assume_init() },
         }
     }
 
@@ -253,11 +253,11 @@ pub fn mq_send(mqdes: &MqdT, message: &[u8], msq_prio: u32) -> Result<()> {
 pub fn mq_getattr(mqd: &MqdT) -> Result<MqAttr> {
     let mut attr = mem::MaybeUninit::<libc::mq_attr>::uninit();
     let res = unsafe { libc::mq_getattr(mqd.0, attr.as_mut_ptr()) };
-    Errno::result(res).map(|_| unsafe {
+    Errno::result(res).map(|_|
         MqAttr {
-            mq_attr: attr.assume_init(),
+            mq_attr: unsafe { attr.assume_init() },
         }
-    })
+    )
 }
 
 /// Set the attributes of the message queue. Only `O_NONBLOCK` can be set,
@@ -276,11 +276,11 @@ pub fn mq_setattr(mqd: &MqdT, newattr: &MqAttr) -> Result<MqAttr> {
             attr.as_mut_ptr(),
         )
     };
-    Errno::result(res).map(|_| unsafe {
+    Errno::result(res).map(|_|
         MqAttr {
-            mq_attr: attr.assume_init(),
+            mq_attr: unsafe { attr.assume_init() },
         }
-    })
+    )
 }
 
 /// Convenience function.

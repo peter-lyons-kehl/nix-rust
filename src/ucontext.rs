@@ -16,11 +16,11 @@ impl UContext {
     pub fn get() -> Result<UContext> {
         let mut context = mem::MaybeUninit::<libc::ucontext_t>::uninit();
         let res = unsafe { libc::getcontext(context.as_mut_ptr()) };
-        Errno::result(res).map(|_| unsafe {
+        Errno::result(res).map(|_|
             UContext {
-                context: context.assume_init(),
+                context: unsafe { context.assume_init() },
             }
-        })
+        )
     }
 
     #[cfg(not(any(target_env = "musl", target_env = "ohos")))]
@@ -32,16 +32,18 @@ impl UContext {
     }
 
     pub fn sigmask_mut(&mut self) -> &mut SigSet {
+        let sigmask_ptr_mut= &mut self.context.uc_sigmask as *mut libc::sigset_t
+                as *mut SigSet;
         unsafe {
-            &mut *(&mut self.context.uc_sigmask as *mut libc::sigset_t
-                as *mut SigSet)
+            &mut *sigmask_ptr_mut
         }
     }
 
     pub fn sigmask(&self) -> &SigSet {
+        let sigmask_ptr = &self.context.uc_sigmask as *const libc::sigset_t
+                as *const SigSet;
         unsafe {
-            &*(&self.context.uc_sigmask as *const libc::sigset_t
-                as *const SigSet)
+            &*sigmask_ptr
         }
     }
 }

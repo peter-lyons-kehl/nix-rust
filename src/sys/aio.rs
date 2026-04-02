@@ -122,8 +122,8 @@ impl<'a> AioCb<'a> {
 
     fn aio_return(mut self: Pin<&mut Self>) -> Result<usize> {
         self.in_progress = false;
+        let p: *mut libc::aiocb = &mut self.aiocb.0;
         unsafe {
-            let p: *mut libc::aiocb = &mut self.aiocb.0;
             Errno::result(libc::aio_return(p))
         }
         .map(|r| r as usize)

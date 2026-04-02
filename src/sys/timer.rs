@@ -84,7 +84,7 @@ impl Timer {
         .map(|_| {
             // SAFETY: libc::timer_create is responsible for initializing
             // timer_id.
-            unsafe { Self(timer_id.assume_init()) }
+            Self(unsafe{ timer_id.assume_init() })
         })
     }
 

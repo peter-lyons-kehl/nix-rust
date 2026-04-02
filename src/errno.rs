@@ -85,9 +85,10 @@ impl Errno {
 
     /// Sets the raw i32 value of errno.
     pub fn set_raw(errno: i32) {
+        let location = unsafe { errno_location() };
         // Safe because errno is a thread-local variable
         unsafe {
-            *errno_location() = errno;
+            *location = errno;
         }
     }
 

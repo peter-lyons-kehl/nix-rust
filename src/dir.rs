@@ -5,6 +5,7 @@ use crate::fcntl::{self, OFlag};
 use crate::sys;
 use crate::{NixPath, Result};
 use cfg_if::cfg_if;
+use libc::dirent;
 use std::ffi::{CStr, CString};
 use std::os::unix::io::{AsRawFd, IntoRawFd, RawFd};
 use std::ptr;
@@ -155,18 +156,17 @@ impl Drop for Dir {
 #[allow(clippy::needless_pass_by_ref_mut)]
 fn readdir(dir: &mut Dir) -> Option<Result<Entry>> {
     Errno::clear();
-    unsafe {
-        let de = libc::readdir(dir.0.as_ptr());
-        if de.is_null() {
-            if Errno::last_raw() == 0 {
-                // EOF
-                None
-            } else {
-                Some(Err(Errno::last()))
-            }
+    let de = unsafe { libc::readdir(dir.0.as_ptr()) };
+
+    if de.is_null() {
+        if Errno::last_raw() == 0 {
+            // EOF
+            None
         } else {
-            Some(Ok(Entry::from_raw(&*de)))
+            Some(Err(Errno::last()))
         }
+    } else {
+        Some(Ok(Entry::from_raw(unsafe{ &*de })))
     }
 }
 

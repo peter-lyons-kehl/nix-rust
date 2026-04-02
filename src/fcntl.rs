@@ -515,24 +515,24 @@ unsafe fn readlink_maybe_at<P: ?Sized + NixPath>(
     path: &P,
     v: &mut Vec<u8>,
 ) -> Result<libc::ssize_t> {
-    path.with_nix_path(|cstr| unsafe {
+    path.with_nix_path(|cstr|
         match dirfd {
             #[cfg(target_os = "redox")]
             Some(_) => unreachable!("redox does not have readlinkat(2)"),
             #[cfg(not(target_os = "redox"))]
-            Some(dirfd) => libc::readlinkat(
+            Some(dirfd) => unsafe { libc::readlinkat(
                 dirfd,
                 cstr.as_ptr(),
                 v.as_mut_ptr().cast(),
                 v.capacity() as size_t,
-            ),
-            None => libc::readlink(
+            )},
+            None => unsafe { libc::readlink(
                 cstr.as_ptr(),
                 v.as_mut_ptr().cast(),
                 v.capacity() as size_t,
-            ),
+            )},
         }
-    })
+    )
 }
 
 /// The actual implementation of [`readlink(2)`] or [`readlinkat(2)`].

@@ -56,15 +56,13 @@ unsafe fn ptrace_other(
     addr: AddressType,
     data: c_int,
 ) -> Result<c_int> {
-    unsafe {
-        Errno::result(libc::ptrace(
-            request as RequestType,
-            libc::pid_t::from(pid),
-            addr,
-            data,
-        ))
-        .map(|_| 0)
-    }
+    Errno::result(unsafe{ libc::ptrace(
+        request as RequestType,
+        libc::pid_t::from(pid),
+        addr,
+        data,
+    )})
+    .map(|_| 0)
 }
 
 /// Sets the process as traceable, as with `ptrace(PT_TRACEME, ...)`
@@ -73,9 +71,8 @@ unsafe fn ptrace_other(
 /// This is the only ptrace request to be issued by the tracee.
 pub fn traceme() -> Result<()> {
     unsafe {
-        ptrace_other(Request::PT_TRACE_ME, Pid::from_raw(0), ptr::null_mut(), 0)
+        ptrace_other(Request::PT_TRACE_ME, Pid::from_raw(0), ptr::null_mut(), 0)}
             .map(drop)
-    }
 }
 
 /// Attach to a running process, as with `ptrace(PT_ATTACH, ...)`
@@ -83,8 +80,7 @@ pub fn traceme() -> Result<()> {
 /// Attaches to the process specified by `pid`, making it a tracee of the calling process.
 pub fn attach(pid: Pid) -> Result<()> {
     unsafe {
-        ptrace_other(Request::PT_ATTACH, pid, ptr::null_mut(), 0).map(drop)
-    }
+        ptrace_other(Request::PT_ATTACH, pid, ptr::null_mut(), 0)}.map(drop)
 }
 
 /// Detaches the current running process, as with `ptrace(PT_DETACH, ...)`
@@ -97,8 +93,7 @@ pub fn detach<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
         None => 0,
     };
     unsafe {
-        ptrace_other(Request::PT_DETACH, pid, ptr::null_mut(), data).map(drop)
-    }
+        ptrace_other(Request::PT_DETACH, pid, ptr::null_mut(), data)}.map(drop)
 }
 
 /// Restart the stopped tracee process, as with `ptrace(PTRACE_CONT, ...)`
@@ -113,8 +108,7 @@ pub fn cont<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
     unsafe {
         // Ignore the useless return value
         ptrace_other(Request::PT_CONTINUE, pid, 1 as AddressType, data)
-            .map(drop)
-    }
+        }.map(drop)
 }
 
 /// Issues a kill request as with `ptrace(PT_KILL, ...)`
@@ -122,8 +116,7 @@ pub fn cont<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
 /// This request is equivalent to `ptrace(PT_CONTINUE, ..., SIGKILL);`
 pub fn kill(pid: Pid) -> Result<()> {
     unsafe {
-        ptrace_other(Request::PT_KILL, pid, 0 as AddressType, 0).map(drop)
-    }
+        ptrace_other(Request::PT_KILL, pid, 0 as AddressType, 0)}.map(drop)
 }
 
 /// Move the stopped tracee process forward by a single step as with
@@ -162,8 +155,7 @@ pub fn step<T: Into<Option<Signal>>>(pid: Pid, sig: T) -> Result<()> {
         None => 0,
     };
     unsafe {
-        ptrace_other(Request::PT_STEP, pid, ptr::null_mut(), data).map(drop)
-    }
+        ptrace_other(Request::PT_STEP, pid, ptr::null_mut(), data)}.map(drop)
 }
 
 /// Reads a word from a processes memory at the given address
@@ -183,5 +175,5 @@ pub fn read(pid: Pid, addr: AddressType) -> Result<c_int> {
 // to the kernel.
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn write(pid: Pid, addr: AddressType, data: c_int) -> Result<()> {
-    unsafe { ptrace_other(Request::PT_WRITE_D, pid, addr, data).map(drop) }
+    unsafe { ptrace_other(Request::PT_WRITE_D, pid, addr, data)}.map(drop)
 }

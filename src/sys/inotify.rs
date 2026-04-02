@@ -210,21 +210,23 @@ impl Inotify {
         let nread = read(&self.fd, &mut buffer)?;
 
         while (nread - offset) >= header_size {
+            let mut event = MaybeUninit::<libc::inotify_event>::uninit();
+            unsafe { ptr::copy_nonoverlapping(
+                buffer.as_ptr().add(offset),
+                event.as_mut_ptr().cast(),
+                (BUFSIZ - offset).min(header_size),
+            );
+            }
             let event = unsafe {
-                let mut event = MaybeUninit::<libc::inotify_event>::uninit();
-                ptr::copy_nonoverlapping(
-                    buffer.as_ptr().add(offset),
-                    event.as_mut_ptr().cast(),
-                    (BUFSIZ - offset).min(header_size),
-                );
                 event.assume_init()
             };
 
             let name = match event.len {
                 0 => None,
                 _ => {
+                    let buffer = buffer.as_ptr();
                     let ptr = unsafe {
-                        buffer.as_ptr().add(offset + header_size)
+                        buffer.add(offset + header_size)
                             as *const c_char
                     };
                     let cstr = unsafe { CStr::from_ptr(ptr) };

@@ -62,18 +62,22 @@ unsafe fn workaround_xnu_bug(info: &libc::ifaddrs) -> Option<SockaddrStorage> {
 
     let mut dst_sock = mem::MaybeUninit::<libc::sockaddr_storage>::zeroed();
 
-    let dst_sock = unsafe {
-        // memcpy only sa_len bytes, assume the rest is zero
-        std::ptr::copy_nonoverlapping(
-            src_sock as *const u8,
-            dst_sock.as_mut_ptr().cast(),
-            (*src_sock).sa_len.into(),
-        );
+    let dst_sock = {
+        let src = unsafe { &*src_sock };
+        unsafe {
+            // memcpy only sa_len bytes, assume the rest is zero
+            std::ptr::copy_nonoverlapping(
+                src_sock as *const u8,
+                dst_sock.as_mut_ptr().cast(),
+                src.sa_len.into(),
+            );
+        }
 
+        let dst = unsafe { &mut *dst_sock.as_mut_ptr() };
         // Initialize ss_len to sizeof(libc::sockaddr_storage).
-        (*dst_sock.as_mut_ptr()).ss_len =
+        dst.ss_len =
             u8::try_from(mem::size_of::<libc::sockaddr_storage>()).unwrap();
-        dst_sock.assume_init()
+        unsafe { dst_sock.assume_init() }
     };
 
     let dst_sock_ptr =
@@ -171,14 +175,12 @@ impl Iterator for InterfaceAddressIterator {
 /// ```
 pub fn getifaddrs() -> Result<InterfaceAddressIterator> {
     let mut addrs = mem::MaybeUninit::<*mut libc::ifaddrs>::uninit();
-    unsafe {
-        Errno::result(libc::getifaddrs(addrs.as_mut_ptr())).map(|_| {
-            InterfaceAddressIterator {
-                base: addrs.assume_init(),
-                next: addrs.assume_init(),
-            }
-        })
-    }
+    Errno::result(unsafe { libc::getifaddrs(addrs.as_mut_ptr())}).map(|_| {
+        InterfaceAddressIterator {
+            base: unsafe { addrs.assume_init()},
+            next: unsafe{ addrs.assume_init()},
+        }
+    })
 }
 
 #[cfg(test)]

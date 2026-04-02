@@ -324,7 +324,8 @@ pub fn setpgid(pid: Pid, pgid: Pid) -> Result<()> {
 /// See Also [`getpgid`](https://pubs.opengroup.org/onlinepubs/9699919799/functions/getpgid.html)
 #[inline]
 pub fn getpgid(pid: Option<Pid>) -> Result<Pid> {
-    let res = unsafe { libc::getpgid(pid.unwrap_or(Pid(0)).into()) };
+    let pid = pid.unwrap_or(Pid(0)).into();
+    let res = unsafe { libc::getpgid(pid) };
     Errno::result(res).map(Pid)
 }
 
@@ -343,7 +344,8 @@ pub fn setsid() -> Result<Pid> {
 #[inline]
 #[cfg(not(target_os = "redox"))]
 pub fn getsid(pid: Option<Pid>) -> Result<Pid> {
-    let res = unsafe { libc::getsid(pid.unwrap_or(Pid(0)).into()) };
+    let pid = pid.unwrap_or(Pid(0)).into();
+    let res = unsafe { libc::getsid(pid) };
     Errno::result(res).map(Pid)
 }
 }
@@ -409,7 +411,7 @@ pub fn gettid() -> Pid {
 #[cfg(target_os = "freebsd")]
 #[inline]
 pub fn pthread_getthreadid_np() -> Pid {
-    Pid(unsafe { libc::pthread_getthreadid_np() as pid_t })
+    Pid(unsafe { libc::pthread_getthreadid_np() } as pid_t )
 }
 }
 
@@ -936,38 +938,35 @@ feature! {
 pub fn getcwd() -> Result<PathBuf> {
     let mut buf = Vec::<u8>::with_capacity(512);
     loop {
-        unsafe {
-            let ptr = buf.as_mut_ptr().cast();
-
-            // The buffer must be large enough to store the absolute pathname plus
-            // a terminating null byte, or else null is returned.
-            // To safely handle this we start with a reasonable size (512 bytes)
-            // and double the buffer size upon every error
-            if !libc::getcwd(ptr, buf.capacity()).is_null() {
-                let len = CStr::from_ptr(buf.as_ptr().cast())
-                    .to_bytes()
-                    .len();
-                buf.set_len(len);
-                buf.shrink_to_fit();
-                return Ok(PathBuf::from(OsString::from_vec(buf)));
-            } else {
-                let error = Errno::last();
-                // ERANGE means buffer was too small to store directory name
-                if error != Errno::ERANGE {
-                    return Err(error);
-                }
+        let ptr = buf.as_mut_ptr().cast();
+        // The buffer must be large enough to store the absolute pathname plus
+        // a terminating null byte, or else null is returned.
+        // To safely handle this we start with a reasonable size (512 bytes)
+        // and double the buffer size upon every error
+        if !unsafe { libc::getcwd(ptr, buf.capacity()) }.is_null() {
+            let len = unsafe { CStr::from_ptr(buf.as_ptr().cast()) }
+                .to_bytes()
+                .len();
+            unsafe { buf.set_len(len); }
+            buf.shrink_to_fit();
+            return Ok(PathBuf::from(OsString::from_vec(buf)));
+        } else {
+            let error = Errno::last();
+            // ERANGE means buffer was too small to store directory name
+            if error != Errno::ERANGE {
+                return Err(error);
             }
+        }
 
-            #[cfg(not(target_os = "hurd"))]
-            const PATH_MAX: usize = libc::PATH_MAX as usize;
-            #[cfg(target_os = "hurd")]
-            const PATH_MAX: usize = 1024; // Hurd does not define a hard limit, so try a guess first
+        #[cfg(not(target_os = "hurd"))]
+        const PATH_MAX: usize = libc::PATH_MAX as usize;
+        #[cfg(target_os = "hurd")]
+        const PATH_MAX: usize = 1024; // Hurd does not define a hard limit, so try a guess first
 
-            // Trigger the internal buffer resizing logic.
-            reserve_double_buffer_size(&mut buf, PATH_MAX)?;
+        // Trigger the internal buffer resizing logic.
+        reserve_double_buffer_size(&mut buf, PATH_MAX)?;
         }
     }
-}
 }
 
 feature! {
@@ -1069,15 +1068,15 @@ pub fn fchownat<Fd: std::os::fd::AsFd, P: ?Sized + NixPath>(
 ) -> Result<()> {
     use std::os::fd::AsRawFd;
 
-    let res = path.with_nix_path(|cstr| unsafe {
+    let res = path.with_nix_path(|cstr| {
         let (uid, gid) = chown_raw_ids(owner, group);
-        libc::fchownat(
+        unsafe { libc::fchownat(
             dirfd.as_fd().as_raw_fd(),
             cstr.as_ptr(),
             uid,
             gid,
             flag.bits()
-        )
+        )}
     })?;
 
     Errno::result(res).map(drop)
@@ -1336,11 +1335,10 @@ pub fn gethostname() -> Result<OsString> {
 
     let res = unsafe { libc::gethostname(ptr, len) };
     Errno::result(res).map(|_| {
-        unsafe {
-            buffer.as_mut_ptr().wrapping_add(len - 1).write(0); // ensure always null-terminated
-            let len = CStr::from_ptr(buffer.as_ptr().cast()).len();
-            buffer.set_len(len);
-        }
+        let last = buffer.as_mut_ptr().wrapping_add(len - 1);
+        unsafe {last.write(0); } // ensure always null-terminated
+        let len = unsafe { CStr::from_ptr(buffer.as_ptr().cast()) }.len();
+        unsafe { buffer.set_len(len); }
         OsString::from_vec(buffer)
     })
 }
@@ -1542,16 +1540,14 @@ pub fn ftruncate<Fd: std::os::fd::AsFd>(fd: Fd, len: off_t) -> Result<()> {
 pub fn isatty<Fd: std::os::fd::AsFd>(fd: Fd) -> Result<bool> {
     use std::os::fd::AsRawFd;
 
-    unsafe {
-        // ENOTTY means `fd` is a valid file descriptor, but not a TTY, so
-        // we return `Ok(false)`
-        if libc::isatty(fd.as_fd().as_raw_fd()) == 1 {
-            Ok(true)
-        } else {
-            match Errno::last() {
-                Errno::ENOTTY => Ok(false),
-                err => Err(err),
-            }
+    // ENOTTY means `fd` is a valid file descriptor, but not a TTY, so
+    // we return `Ok(false)`
+    if unsafe { libc::isatty(fd.as_fd().as_raw_fd()) } == 1 {
+        Ok(true)
+    } else {
+        match Errno::last() {
+            Errno::ENOTTY => Ok(false),
+            err => Err(err),
         }
     }
 }
@@ -2515,8 +2511,8 @@ pub enum PathconfVar {
 pub fn fpathconf<F: std::os::fd::AsFd>(fd: F, var: PathconfVar) -> Result<Option<c_long>> {
     use std::os::fd::AsRawFd;
 
+    Errno::clear();
     let raw = unsafe {
-        Errno::clear();
         libc::fpathconf(fd.as_fd().as_raw_fd(), var as c_int)
     };
     if raw == -1 {
@@ -2555,8 +2551,8 @@ pub fn pathconf<P: ?Sized + NixPath>(
     path: &P,
     var: PathconfVar,
 ) -> Result<Option<c_long>> {
+    Errno::clear();
     let raw = path.with_nix_path(|cstr| unsafe {
-        Errno::clear();
         libc::pathconf(cstr.as_ptr(), var as c_int)
     })?;
     if raw == -1 {
@@ -3182,8 +3178,8 @@ pub enum SysconfVar {
 ///     unsupported (for option variables)
 /// - `Err(x)`: an error occurred
 pub fn sysconf(var: SysconfVar) -> Result<Option<c_long>> {
+    Errno::clear();
     let raw = unsafe {
-        Errno::clear();
         libc::sysconf(var as c_int)
     };
     if raw == -1 {
@@ -3547,80 +3543,78 @@ pub struct User {
 #[cfg(not(target_os = "redox"))] //RedoxFS does not support passwd
 impl From<&libc::passwd> for User {
     fn from(pw: &libc::passwd) -> User {
-        unsafe {
-            User {
-                name: if pw.pw_name.is_null() {
-                    Default::default()
-                } else {
-                    CStr::from_ptr(pw.pw_name).to_string_lossy().into_owned()
-                },
-                passwd: if pw.pw_passwd.is_null() {
-                    Default::default()
-                } else {
-                    CString::new(CStr::from_ptr(pw.pw_passwd).to_bytes())
-                        .unwrap()
-                },
-                #[cfg(not(all(
-                    target_os = "android",
-                    target_pointer_width = "32"
-                )))]
-                gecos: if pw.pw_gecos.is_null() {
-                    Default::default()
-                } else {
-                    CString::new(CStr::from_ptr(pw.pw_gecos).to_bytes())
-                        .unwrap()
-                },
-                dir: if pw.pw_dir.is_null() {
-                    Default::default()
-                } else {
-                    PathBuf::from(OsStr::from_bytes(
-                        CStr::from_ptr(pw.pw_dir).to_bytes(),
-                    ))
-                },
-                shell: if pw.pw_shell.is_null() {
-                    Default::default()
-                } else {
-                    PathBuf::from(OsStr::from_bytes(
-                        CStr::from_ptr(pw.pw_shell).to_bytes(),
-                    ))
-                },
-                uid: Uid::from_raw(pw.pw_uid),
-                gid: Gid::from_raw(pw.pw_gid),
-                #[cfg(not(any(
-                    linux_android,
-                    solarish,
-                    target_os = "aix",
-                    target_os = "fuchsia",
-                    target_os = "haiku",
-                    target_os = "hurd",
-                    target_os = "emscripten",
-                    target_os = "cygwin",
-                )))]
-                class: CString::new(CStr::from_ptr(pw.pw_class).to_bytes())
-                    .unwrap(),
-                #[cfg(not(any(
-                    linux_android,
-                    solarish,
-                    target_os = "aix",
-                    target_os = "fuchsia",
-                    target_os = "haiku",
-                    target_os = "hurd",
-                    target_os = "emscripten",
-                    target_os = "cygwin",
-                )))]
-                change: pw.pw_change,
-                #[cfg(not(any(
-                    linux_android,
-                    solarish,
-                    target_os = "aix",
-                    target_os = "fuchsia",
-                    target_os = "haiku",
-                    target_os = "hurd",
-                    target_os = "emscripten",
-                    target_os = "cygwin",
-                )))]
-                expire: pw.pw_expire,
-            }
+        User {
+            name: if pw.pw_name.is_null() {
+                Default::default()
+            } else {
+                unsafe { CStr::from_ptr(pw.pw_name) }.to_string_lossy().into_owned()
+            },
+            passwd: if pw.pw_passwd.is_null() {
+                Default::default()
+            } else {
+                CString::new(unsafe { CStr::from_ptr(pw.pw_passwd) }.to_bytes())
+                    .unwrap()
+            },
+            #[cfg(not(all(
+                target_os = "android",
+                target_pointer_width = "32"
+            )))]
+            gecos: if pw.pw_gecos.is_null() {
+                Default::default()
+            } else {
+                CString::new(unsafe{ CStr::from_ptr(pw.pw_gecos)}.to_bytes())
+                    .unwrap()
+            },
+            dir: if pw.pw_dir.is_null() {
+                Default::default()
+            } else {
+                PathBuf::from(OsStr::from_bytes(
+                    unsafe { CStr::from_ptr(pw.pw_dir) }.to_bytes(),
+                ))
+            },
+            shell: if pw.pw_shell.is_null() {
+                Default::default()
+            } else {
+                PathBuf::from(OsStr::from_bytes(
+                    unsafe{ CStr::from_ptr(pw.pw_shell) }.to_bytes(),
+                ))
+            },
+            uid: Uid::from_raw(pw.pw_uid),
+            gid: Gid::from_raw(pw.pw_gid),
+            #[cfg(not(any(
+                linux_android,
+                solarish,
+                target_os = "aix",
+                target_os = "fuchsia",
+                target_os = "haiku",
+                target_os = "hurd",
+                target_os = "emscripten",
+                target_os = "cygwin",
+            )))]
+            class: CString::new(unsafe{CStr::from_ptr(pw.pw_class)}.to_bytes())
+                .unwrap(),
+            #[cfg(not(any(
+                linux_android,
+                solarish,
+                target_os = "aix",
+                target_os = "fuchsia",
+                target_os = "haiku",
+                target_os = "hurd",
+                target_os = "emscripten",
+                target_os = "cygwin",
+            )))]
+            change: pw.pw_change,
+            #[cfg(not(any(
+                linux_android,
+                solarish,
+                target_os = "aix",
+                target_os = "fuchsia",
+                target_os = "haiku",
+                target_os = "hurd",
+                target_os = "emscripten",
+                target_os = "cygwin",
+            )))]
+            expire: pw.pw_expire,
         }
     }
 }
@@ -3763,10 +3757,11 @@ impl User {
     pub fn from_uid(uid: Uid) -> Result<Option<Self>> {
         // SAFETY: `getpwuid_r` will write to `res` if it initializes the value
         // at `pwd`.
+        let writer_callback = |pwd, cbuf, cap, res| {
+                unsafe { libc::getpwuid_r(uid.0, pwd, cbuf, cap, res) }
+            };
         unsafe {
-            User::from_anything(|pwd, cbuf, cap, res| {
-                libc::getpwuid_r(uid.0, pwd, cbuf, cap, res)
-            })
+            User::from_anything(writer_callback)
         }
     }
 
@@ -3791,10 +3786,11 @@ impl User {
         };
         // SAFETY: `getpwnam_r` will write to `res` if it initializes the value
         // at `pwd`.
+        let writer_callback = |pwd, cbuf, cap, res| {
+                unsafe { libc::getpwnam_r(name.as_ptr(), pwd, cbuf, cap, res) }
+            };
         unsafe {
-            User::from_anything(|pwd, cbuf, cap, res| {
-                libc::getpwnam_r(name.as_ptr(), pwd, cbuf, cap, res)
-            })
+            User::from_anything(writer_callback)
         }
     }
 }
@@ -3816,26 +3812,24 @@ pub struct Group {
 #[cfg(not(target_os = "redox"))] // RedoxFS does not support passwd
 impl From<&libc::group> for Group {
     fn from(gr: &libc::group) -> Group {
-        unsafe {
-            Group {
-                name: if gr.gr_name.is_null() {
-                    Default::default()
-                } else {
-                    CStr::from_ptr(gr.gr_name).to_string_lossy().into_owned()
-                },
-                passwd: if gr.gr_passwd.is_null() {
-                    Default::default()
-                } else {
-                    CString::new(CStr::from_ptr(gr.gr_passwd).to_bytes())
-                        .unwrap()
-                },
-                gid: Gid::from_raw(gr.gr_gid),
-                mem: if gr.gr_mem.is_null() {
-                    Default::default()
-                } else {
-                    Group::members(gr.gr_mem)
-                },
-            }
+        Group {
+            name: if gr.gr_name.is_null() {
+                Default::default()
+            } else {
+                unsafe { CStr::from_ptr(gr.gr_name) }.to_string_lossy().into_owned()
+            },
+            passwd: if gr.gr_passwd.is_null() {
+                Default::default()
+            } else {
+                CString::new(unsafe{ CStr::from_ptr(gr.gr_passwd) }.to_bytes())
+                    .unwrap()
+            },
+            gid: Gid::from_raw(gr.gr_gid),
+            mem: if gr.gr_mem.is_null() {
+                Default::default()
+            } else {
+                unsafe { Group::members(gr.gr_mem) }
+            },
         }
     }
 }
@@ -3846,11 +3840,12 @@ impl Group {
         let mut ret = Vec::new();
 
         for i in 0.. {
-            let u = unsafe { mem.offset(i).read_unaligned() };
+            let mem_offset_by_i = unsafe { mem.offset(i) };
+            let u = unsafe { mem_offset_by_i.read_unaligned() };
             if u.is_null() {
                 break;
             } else {
-                let s = unsafe {CStr::from_ptr(u).to_string_lossy().into_owned()};
+                let s = unsafe {CStr::from_ptr(u) }.to_string_lossy().into_owned();
                 ret.push(s);
             }
         }
@@ -3924,10 +3919,11 @@ impl Group {
     pub fn from_gid(gid: Gid) -> Result<Option<Self>> {
         // SAFETY: `getgrgid_r` will write to `res` if it initializes the value
         // at `grp`.
+        let writer_callback = |grp, cbuf, cap, res| {
+                unsafe { libc::getgrgid_r(gid.0, grp, cbuf, cap, res) }
+            };
         unsafe {
-            Group::from_anything(|grp, cbuf, cap, res| {
-                libc::getgrgid_r(gid.0, grp, cbuf, cap, res)
-            })
+            Group::from_anything(writer_callback)
         }
     }
 
@@ -3953,10 +3949,11 @@ impl Group {
         };
         // SAFETY: `getgrnam_r` will write to `res` if it initializes the value
         // at `grp`.
+        let writer_callback = |grp, cbuf, cap, res| {
+                unsafe { libc::getgrnam_r(name.as_ptr(), grp, cbuf, cap, res) }
+            };
         unsafe {
-            Group::from_anything(|grp, cbuf, cap, res| {
-                libc::getgrnam_r(name.as_ptr(), grp, cbuf, cap, res)
-            })
+            Group::from_anything(writer_callback)
         }
     }
 }

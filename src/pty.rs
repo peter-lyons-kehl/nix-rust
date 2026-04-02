@@ -217,13 +217,11 @@ pub unsafe fn ptsname(fd: &PtyMaster) -> Result<String> {
 pub fn ptsname_r(fd: &PtyMaster) -> Result<String> {
     let mut name_buf = Vec::<libc::c_char>::with_capacity(64);
     let name_buf_ptr = name_buf.as_mut_ptr();
-    let cname = unsafe {
-        let cap = name_buf.capacity();
-        if libc::ptsname_r(fd.as_raw_fd(), name_buf_ptr, cap) != 0 {
-            return Err(crate::Error::last());
-        }
-        CStr::from_ptr(name_buf.as_ptr())
-    };
+    let cap = name_buf.capacity();
+    if unsafe { libc::ptsname_r(fd.as_raw_fd(), name_buf_ptr, cap) } != 0 {
+        return Err(crate::Error::last());
+    }
+    let cname = unsafe { CStr::from_ptr(name_buf.as_ptr()) };
 
     let name = cname.to_string_lossy().into_owned();
     Ok(name)
@@ -315,12 +313,10 @@ pub fn openpty<
 
     Errno::result(ret)?;
 
-    unsafe {
-        Ok(OpenptyResult {
-            master: OwnedFd::from_raw_fd(master.assume_init()),
-            slave: OwnedFd::from_raw_fd(slave.assume_init()),
-        })
-    }
+    Ok(OpenptyResult {
+        master: unsafe { OwnedFd::from_raw_fd(master.assume_init()) },
+        slave: unsafe { OwnedFd::from_raw_fd(slave.assume_init()) },
+    })
 }
 
 feature! {
@@ -379,8 +375,9 @@ pub unsafe fn forkpty<'a, 'b, T: Into<Option<&'a Winsize>>, U: Into<Option<&'b T
         child_pid => {
             // SAFETY:
             // 1. The master buffer is guaranteed to be initialized in the parent process
+            let master = unsafe { master.assume_init() };
             // 2. OwnedFd::from_raw_fd won't panic as the fd is a valid file descriptor
-            let master = unsafe { OwnedFd::from_raw_fd( master.assume_init() ) };
+            let master = unsafe { OwnedFd::from_raw_fd( master ) };
             ForkptyResult::Parent {
                     master,
                     child: Pid::from_raw(child_pid),
